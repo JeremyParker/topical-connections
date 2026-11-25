@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import type { Topic } from "../api";
-import { type CategoryFields, DIFFICULTIES } from "./api";
+import { Alert, Button, Chip, Field, inputClass } from "../ui";
+import { type CategoryFields, DIFFICULTIES, MAX_CATEGORY_LENGTH } from "./api";
 import { useAction } from "./hooks";
 
 type Props = {
@@ -23,36 +24,43 @@ export default function CategoryForm({ topic, initial, submitLabel, onSubmit }: 
   }
 
   return (
-    <form onSubmit={submit}>
-      <label>
-        Category name
-        <input required maxLength={256} value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <div className="row">
-        <label>
-          Difficulty
+    <form onSubmit={submit} className="grid gap-4">
+      <Field label="Category name">
+        <input
+          required
+          maxLength={MAX_CATEGORY_LENGTH}
+          className={`${inputClass} uppercase`}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </Field>
+      <div className="flex flex-wrap items-end gap-4">
+        <Field label="Difficulty">
           <DifficultySelect value={difficulty} onChange={(value) => setDifficulty(value ?? 1)} />
-        </label>
-        <label className="check">
+        </Field>
+        <label className="flex items-center gap-2 py-2">
           <input
             type="checkbox"
+            className="size-4 accent-accent"
             checked={isTopical}
             onChange={(e) => setIsTopical(e.target.checked)}
           />
           {topic.topical_label}
         </label>
       </div>
-      <label>
-        Notes for contributors
+      <Field label="Notes for contributors">
         <textarea
+          className={inputClass}
           rows={2}
           maxLength={2000}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
-      </label>
-      {error && <p role="alert">{error}</p>}
-      <button disabled={busy}>{submitLabel}</button>
+      </Field>
+      {error && <Alert>{error}</Alert>}
+      <Button variant="primary" disabled={busy} className="justify-self-start">
+        {submitLabel}
+      </Button>
     </form>
   );
 }
@@ -67,6 +75,7 @@ type SelectProps = {
 export function DifficultySelect({ value, onChange, inherited, label }: SelectProps) {
   return (
     <select
+      className={inputClass}
       aria-label={label}
       value={value ?? ""}
       onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
@@ -79,4 +88,10 @@ export function DifficultySelect({ value, onChange, inherited, label }: SelectPr
       ))}
     </select>
   );
+}
+
+const TONES = ["plain", "accent", "warning", "alert"] as const;
+
+export function DifficultyBadge({ difficulty }: { difficulty: number }) {
+  return <Chip tone={TONES[difficulty]}>{DIFFICULTIES[difficulty]}</Chip>;
 }

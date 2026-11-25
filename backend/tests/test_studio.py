@@ -96,39 +96,63 @@ def test_empty_database(studio):
 def test_bulk_add_reports_what_happened(studio):
     instruments, fish = add_category(studio), add_category(studio, "fish", False)
     assert add_words(studio, instruments, "Bass", " French   horn ", "", "bass", "x" * 51) == {
-        "created": ["Bass", "French horn"],
+        "created": ["bass", "french horn"],
         "linked": [],
         "already_there": [],
         "invalid": ["x" * 51],
     }
-    assert add_words(studio, fish, "BASS", "Sole")["linked"] == ["Bass"]
-    assert add_words(studio, fish, "bass")["already_there"] == ["Bass"]
+    assert add_words(studio, fish, "BASS", "sole")["linked"] == ["bass"]
+    assert add_words(studio, fish, "bass")["already_there"] == ["bass"]
 
 
-def test_words_keep_capitals_and_can_be_short(studio):
-    category = add_category(studio)
-    add_words(studio, category, "DJ", "C", "Björk", "Björk")
-    assert [w["text"] for w in words_in(studio, category)] == ["Björk", "C", "DJ"]
+def test_names_are_lowercased_and_can_be_short(studio):
+    category = add_category(studio, "Dance MUSIC", notes="Keep Capitals")
+    add_words(studio, category, "DJ", "C", "Björk", "Bjo\u0308rk")
+    detail = ok(studio.get(f"{API}/categories/{category}"))
+    assert (detail["name"], detail["notes"]) == ("dance music", "Keep Capitals")
+    assert [w["text"] for w in detail["words"]] == ["björk", "c", "dj"]
+    ok(studio.post(f"{API}/words", json={"text": "ÉCLAIR"}))
+    assert word_id(studio, "éclair")
+
+
+def test_lowercasing_cant_exceed_the_length_limit(studio):
+    longer = "İ" * 30  # 60 characters in lowercase
+    assert studio.post(f"{API}/words", json={"text": longer}).status_code == 422
+    assert len(add_words(studio, add_category(studio), longer)["invalid"]) == 1
+
+
+def test_category_list_includes_words(studio):
+    instruments, fish = add_category(studio), add_category(studio, "fish", False)
+    empty = add_category(studio, "empty")
+    add_words(studio, instruments, "horn", "bass", "drum")
+    add_words(studio, fish, "bass")
+    ok(studio.delete(f"{API}/words/{word_id(studio, 'horn')}"))
+    items = ok(studio.get(f"{API}/categories"))["items"]
+    assert {c["id"]: c["words"] for c in items} == {
+        instruments: ["bass", "drum"],
+        fish: ["bass"],
+        empty: [],
+    }
 
 
 def test_topical_is_derived_from_categories(studio):
     instruments, fish = add_category(studio), add_category(studio, "fish", False)
-    add_words(studio, instruments, "Bass")
-    add_words(studio, fish, "Bass", "Sole")
+    add_words(studio, instruments, "bass")
+    add_words(studio, fish, "bass", "sole")
     words = {w["text"]: w for w in ok(studio.get(f"{API}/words"))["items"]}
-    assert words["Bass"]["is_topical"] and not words["Sole"]["is_topical"]
+    assert words["bass"]["is_topical"] and not words["sole"]["is_topical"]
     ok(studio.patch(f"{API}/categories/{instruments}", json={"is_topical": False}))
-    assert not ok(studio.get(f"{API}/words/{words['Bass']['id']}"))["is_topical"]
+    assert not ok(studio.get(f"{API}/words/{words['bass']['id']}"))["is_topical"]
 
 
 def test_lists_that_show_what_needs_work(studio):
     instruments, fish = add_category(studio), add_category(studio, "fish", False)
-    add_words(studio, instruments, "Bass", "Drum", "Viola", "Horn")
-    add_words(studio, fish, "Bass")
+    add_words(studio, instruments, "bass", "drum", "viola", "horn")
+    add_words(studio, fish, "bass")
     needs = ok(studio.get(f"{API}/categories", params={"only": "needs_words"}))
     assert [c["name"] for c in needs["items"]] == ["fish"]
     one = ok(studio.get(f"{API}/words", params={"only": "one_meaning"}))
-    assert {w["text"] for w in one["items"]} == {"Drum", "Viola", "Horn"}
+    assert {w["text"] for w in one["items"]} == {"drum", "viola", "horn"}
     assert ok(studio.get(f"{API}/summary")) == {
         "words": 4,
         "categories": 2,
@@ -137,18 +161,18 @@ def test_lists_that_show_what_needs_work(studio):
         "categories_needing_words": 1,
         "words_with_one_meaning": 3,
     }
-    assert {w["text"]: w["meanings"] for w in words_in(studio, instruments)}["Bass"] == 2
+    assert {w["text"]: w["meanings"] for w in words_in(studio, instruments)}["bass"] == 2
 
 
 def test_search_ranks_and_escapes(studio):
     category = add_category(studio)
-    add_words(studio, category, "Snare drum", "Drummer", "drum", "100%")
+    add_words(studio, category, "snare drum", "drummer", "drum", "100%")
 
     def search(text):
         items = ok(studio.get(f"{API}/words", params={"search": text}))["items"]
         return [w["text"] for w in items]
 
-    assert search("DRUM") == ["drum", "Drummer", "Snare drum"]
+    assert search("DRUM") == ["drum", "drummer", "snare drum"]
     assert search("%") == ["100%"]
     assert search("_") == []
 
@@ -166,16 +190,16 @@ def test_duplicates_are_refused(studio):
     add_category(studio)
     body = {"name": " Instruments ", "is_topical": True, "difficulty": 0}
     assert studio.post(f"{API}/categories", json=body).status_code == 409
-    drum = ok(studio.post(f"{API}/words", json={"text": "Drum"}))["id"]
+    drum = ok(studio.post(f"{API}/words", json={"text": "drum"}))["id"]
     assert studio.post(f"{API}/words", json={"text": "drum"}).status_code == 409
-    ok(studio.post(f"{API}/words", json={"text": "Horn"}))
+    ok(studio.post(f"{API}/words", json={"text": "horn"}))
     assert studio.patch(f"{API}/words/{drum}", json={"text": "HORN"}).status_code == 409
     ok(studio.patch(f"{API}/words/{drum}", json={"text": "DRUM"}))  # its own name is fine
 
 
 def test_links(studio):
     category = add_category(studio)
-    drum = ok(studio.post(f"{API}/words", json={"text": "Drum"}))["id"]
+    drum = ok(studio.post(f"{API}/words", json={"text": "drum"}))["id"]
     body = {"word_id": drum, "category_id": category}
     link = ok(studio.post(f"{API}/links", json=body))["id"]
     assert studio.post(f"{API}/links", json=body).status_code == 409
@@ -192,29 +216,29 @@ def test_links(studio):
 
 def test_deleting_hides_links_and_adding_back_keeps_ids(studio):
     category = add_category(studio)
-    add_words(studio, category, "Drum", "Horn")
+    add_words(studio, category, "drum", "horn")
     before = {w["text"]: (w["word_id"], w["link_id"]) for w in words_in(studio, category)}
-    ok(studio.delete(f"{API}/words/{before['Drum'][0]}"))
-    assert [w["text"] for w in words_in(studio, category)] == ["Horn"]
-    assert studio.get(f"{API}/words/{before['Drum'][0]}").status_code == 404
+    ok(studio.delete(f"{API}/words/{before['drum'][0]}"))
+    assert [w["text"] for w in words_in(studio, category)] == ["horn"]
+    assert studio.get(f"{API}/words/{before['drum'][0]}").status_code == 404
 
     assert add_words(studio, category, "drum")["created"] == ["drum"]
     after = {w["text"]: (w["word_id"], w["link_id"]) for w in words_in(studio, category)}
-    assert after["drum"] == before["Drum"]
+    assert after["drum"] == before["drum"]
 
     ok(studio.delete(f"{API}/categories/{category}"))
     assert ok(studio.get(f"{API}/summary"))["links"] == 0
     assert add_category(studio, "Instruments", difficulty=2) == category
     detail = ok(studio.get(f"{API}/categories/{category}"))
-    assert (detail["name"], detail["difficulty"], detail["words"]) == ("Instruments", 2, [])
+    assert (detail["name"], detail["difficulty"], detail["words"]) == ("instruments", 2, [])
 
 
 def test_contributions_are_recorded(studio, music_db):
     category = add_category(studio)
-    add_words(studio, category, "Drum")
+    add_words(studio, category, "drum")
     ok(studio.patch(f"{API}/categories/{category}", json={"difficulty": 1}))
     ok(studio.patch(f"{API}/categories/{category}", json={"difficulty": 1}))  # no change
-    ok(studio.delete(f"{API}/words/{word_id(studio, 'Drum')}"))
+    ok(studio.delete(f"{API}/words/{word_id(studio, 'drum')}"))
     rows = music_db.scalars(select(Contribution).order_by(Contribution.id)).all()
     assert [(r.action, r.entity_type) for r in rows] == [
         ("create", "category"),
@@ -246,7 +270,7 @@ def test_contributions_are_recorded(studio, music_db):
 )
 def test_bad_input_is_refused(studio, method, path, body):
     category = add_category(studio)
-    add_words(studio, category, "Drum")
+    add_words(studio, category, "drum")
     assert studio.request(method, API + path, json=body).status_code == 422
 
 

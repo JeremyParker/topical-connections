@@ -87,7 +87,7 @@ class Word(Created, Base):
         ),
     )
 
-    text: Mapped[str] = mapped_column(String(50))  # keeps its original capitalization
+    text: Mapped[str] = mapped_column(String(50))  # stored lowercase
     deleted_at: Mapped[datetime | None]
 
 
@@ -103,7 +103,7 @@ class Category(Created, Base):
         ),
     )
 
-    name: Mapped[str] = mapped_column(String(256))
+    name: Mapped[str] = mapped_column(String(256))  # stored lowercase
     notes: Mapped[str | None]
     difficulty: Mapped[int]
     # Whether a word is topical is derived: it has a link to a topical category.

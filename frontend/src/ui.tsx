@@ -1,0 +1,81 @@
+import type { ComponentProps, ReactNode } from "react";
+
+export const inputClass =
+  "min-h-10.5 w-full min-w-0 rounded-md border border-stone-400 bg-white px-3 py-2 dark:border-stone-600 dark:bg-stone-900";
+export const linkClass = "text-accent underline underline-offset-2 dark:text-accent-dark";
+export const mutedClass = "text-sm text-stone-600 dark:text-stone-400";
+
+const BUTTONS = {
+  primary:
+    "border-accent bg-accent text-white hover:bg-teal-800 dark:border-accent-dark dark:bg-accent-dark dark:text-stone-950 dark:hover:bg-teal-200",
+  plain: "border-stone-400 hover:bg-stone-200 dark:border-stone-600 dark:hover:bg-stone-800",
+  danger:
+    "border-red-700 text-red-700 hover:bg-red-100 dark:border-red-400 dark:text-red-300 dark:hover:bg-red-950",
+};
+
+type ButtonProps = ComponentProps<"button"> & { variant?: keyof typeof BUTTONS };
+
+export function Button({ variant = "plain", className = "", ...props }: ButtonProps) {
+  return (
+    <button
+      className={`rounded-md border px-3 py-2 font-medium wrap-anywhere disabled:opacity-50 ${BUTTONS[variant]} ${className}`}
+      {...props}
+    />
+  );
+}
+
+type FieldProps = { label: string; className?: string; children: ReactNode };
+
+export function Field({ label, className = "", children }: FieldProps) {
+  return (
+    <label className={`grid gap-1 ${className}`}>
+      <span className="text-sm font-medium">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+export function Card({ className = "", ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      className={`rounded-lg border border-stone-300 bg-white p-4 dark:border-stone-700 dark:bg-stone-900 ${className}`}
+      {...props}
+    />
+  );
+}
+
+const CHIPS = {
+  plain: "bg-stone-200 dark:bg-stone-800",
+  accent: "bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200",
+  warning: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+  alert: "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200",
+};
+
+type ChipProps = { tone?: keyof typeof CHIPS; className?: string; children: ReactNode };
+
+export function Chip({ tone = "plain", className = "", children }: ChipProps) {
+  return (
+    <span
+      className={`inline-block max-w-full rounded px-2 py-0.5 text-sm wrap-anywhere ${CHIPS[tone]} ${className}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function Alert({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="text-red-700 dark:text-red-300">
+      {children}
+    </p>
+  );
+}
+
+export function Disclosure({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <details>
+      <summary className={`w-fit py-2 ${linkClass}`}>{label}</summary>
+      <div className="grid gap-4 pt-2">{children}</div>
+    </details>
+  );
+}

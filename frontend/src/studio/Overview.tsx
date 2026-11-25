@@ -1,26 +1,27 @@
 import { Link } from "react-router-dom";
+import { Alert, Card, linkClass } from "../ui";
 import { studio } from "./api";
 import { useLoad } from "./hooks";
 
 export default function Overview() {
   const { data, error } = useLoad(studio.summary, []);
   const { data: suggestions } = useLoad(studio.suggestions, []);
-  if (!data) return error ? <p role="alert">{error}</p> : <p>Loading…</p>;
+  if (!data) return error ? <Alert>{error}</Alert> : <p>Loading…</p>;
   return (
     <>
       <h1>Studio</h1>
       <p>
         {data.words} words, {data.categories} categories and {data.links} links between them.
       </p>
-      <ul>
+      <ul className="list-disc space-y-1 pl-5">
         <li>{data.usable_categories} categories have at least 4 words, so games can use them.</li>
         <li>
-          <Link to="/studio/categories?only=needs_words">
+          <Link className={linkClass} to="/studio/categories?only=needs_words">
             {data.categories_needing_words} categories need more words
           </Link>
         </li>
         <li>
-          <Link to="/studio/words?only=one_meaning">
+          <Link className={linkClass} to="/studio/words?only=one_meaning">
             {data.words_with_one_meaning} words have only one meaning
           </Link>
         </li>
@@ -35,7 +36,11 @@ export default function Overview() {
       />
       {data.categories === 0 && (
         <p>
-          To begin, <Link to="/studio/categories">create a category</Link> and paste in some words.
+          To begin,{" "}
+          <Link className={linkClass} to="/studio/categories">
+            create a category
+          </Link>{" "}
+          and paste in some words.
         </p>
       )}
     </>
@@ -47,15 +52,17 @@ type SuggestedProps = { title: string; categories: { id: number; name: string }[
 function Suggested({ title, categories }: SuggestedProps) {
   if (categories.length === 0) return null;
   return (
-    <section>
+    <Card className="grid gap-2">
       <h2>{title}</h2>
-      <ul>
+      <ul className="list-disc space-y-1 pl-5">
         {categories.map((c) => (
           <li key={c.id}>
-            <Link to={`/studio/categories/${c.id}`}>{c.name}</Link>
+            <Link className={`${linkClass} uppercase`} to={`/studio/categories/${c.id}`}>
+              {c.name}
+            </Link>
           </li>
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }

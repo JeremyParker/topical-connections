@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Topic } from "../api";
-import { DIFFICULTIES, studio } from "./api";
-import CategoryForm from "./CategoryForm";
+import { Alert, Button, Card, Chip, linkClass, mutedClass } from "../ui";
+import { MAX_CATEGORY_LENGTH, studio, WORDS_PER_GROUP } from "./api";
+import CategoryForm, { DifficultyBadge } from "./CategoryForm";
 import { useLoad } from "./hooks";
 import ListControls, { useListParams } from "./ListControls";
 
@@ -12,7 +14,6 @@ const FILTERS = {
 };
 
 export default function CategoryList({ topic }: { topic: Topic }) {
-  const navigate = useNavigate();
   const list = useListParams();
   const { search, only, offset } = list;
   const { data, error } = useLoad(
@@ -23,42 +24,77 @@ export default function CategoryList({ topic }: { topic: Topic }) {
   return (
     <>
       <h1>Categories</h1>
-      <details>
-        <summary>New category</summary>
-        <CategoryForm
-          topic={topic}
-          submitLabel="Create category"
-          onSubmit={async (fields) => {
-            const { id } = await studio.createCategory(fields);
-            navigate(`/studio/categories/${id}`);
-          }}
-        />
-      </details>
-      <ListControls {...list} label="Search categories" filters={FILTERS} total={data?.total}>
-        {error && <p role="alert">{error}</p>}
-        <table>
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th>Words</th>
-              <th>Difficulty</th>
-              <th>Topical</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.items.map((c) => (
-              <tr key={c.id}>
-                <td>
-                  <Link to={`/studio/categories/${c.id}`}>{c.name}</Link>
-                </td>
-                <td>{c.word_count < 4 ? `${c.word_count} (needs more)` : c.word_count}</td>
-                <td>{DIFFICULTIES[c.difficulty]}</td>
-                <td>{c.is_topical ? "Yes" : "No"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <ListControls
+        {...list}
+        label="Find or create a category"
+        placeholder="Type a category name"
+        maxLength={MAX_CATEGORY_LENGTH}
+        filters={FILTERS}
+        total={data?.total}
+        create={(name) => <CreateCategory key={name} name={name} topic={topic} />}
+      >
+        {error && <Alert>{error}</Alert>}
+        <ul className="grid grid-cols-1 gap-3">
+          {data?.items.map((c) => (
+            <li key={c.id}>
+              <Card className="grid gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to={`/studio/categories/${c.id}`}
+                    className={`min-w-0 font-semibold wrap-anywhere uppercase ${linkClass}`}
+                  >
+                    {c.name}
+                  </Link>
+                  <DifficultyBadge difficulty={c.difficulty} />
+                  {c.is_topical && <Chip>Topical</Chip>}
+                  {c.word_count < WORDS_PER_GROUP && <Chip tone="alert">Needs more words</Chip>}
+                </div>
+                {c.notes && <p className={`wrap-anywhere ${mutedClass}`}>{c.notes}</p>}
+                <div className="flex flex-wrap gap-1">
+                  {c.words.map((word) => (
+                    <Chip key={word} className="uppercase">
+                      {word}
+                    </Chip>
+                  ))}
+                  {c.words.length === 0 && <span className={mutedClass}>No words yet</span>}
+                </div>
+              </Card>
+            </li>
+          ))}
+        </ul>
       </ListControls>
     </>
+  );
+}
+
+/** Offers to create the category, unless it exists. The list can't tell us
+ * that, as its filter may be hiding it. */
+function CreateCategory({ name, topic }: { name: string; topic: Topic }) {
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(false);
+  const { data } = useLoad(() => studio.categories({ search: name }), [name]);
+  if (!data || data.items.some((c) => c.name === name)) return null;
+
+  if (!creating) {
+    return (
+      <div>
+        <Button variant="primary" onClick={() => setCreating(true)}>
+          Create category “{name.toUpperCase()}”
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <Card>
+      <CategoryForm
+        topic={topic}
+        initial={{ name, notes: null, difficulty: 1, is_topical: false }}
+        submitLabel="Create category"
+        onSubmit={async (fields) => {
+          const { id } = await studio.createCategory(fields);
+          navigate(`/studio/categories/${id}`);
+        }}
+      />
+    </Card>
   );
 }

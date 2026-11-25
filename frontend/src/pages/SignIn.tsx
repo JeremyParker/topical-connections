@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type User } from "../api";
+import { Alert, Button, Field, inputClass } from "../ui";
 
 export default function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
   const navigate = useNavigate();
@@ -35,25 +36,25 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (user: User) => voi
   }
 
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submit} className="mx-auto grid w-full max-w-sm gap-4">
       <h1>Sign in</h1>
       {challenge === null ? (
-        <label>
-          Email
+        <Field label="Email">
           <input
+            className={inputClass}
             type="email"
             autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-        </label>
+        </Field>
       ) : (
         <>
           <p>We emailed a 6-digit code to {email}.</p>
-          <label>
-            Code
+          <Field label="Code">
             <input
+              className={inputClass}
               key="code"
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -64,15 +65,17 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (user: User) => voi
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
             />
-          </label>
+          </Field>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
-      <button disabled={busy}>{challenge === null ? "Email me a code" : "Sign in"}</button>
+      {error && <Alert>{error}</Alert>}
+      <Button variant="primary" disabled={busy}>
+        {challenge === null ? "Email me a code" : "Sign in"}
+      </Button>
       {challenge !== null && (
-        <button type="button" onClick={startOver}>
+        <Button type="button" onClick={startOver}>
           Start over
-        </button>
+        </Button>
       )}
     </form>
   );

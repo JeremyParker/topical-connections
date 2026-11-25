@@ -10,6 +10,7 @@ export type Category = {
   is_topical: boolean;
   word_count: number;
 };
+export type CategoryItem = Category & { words: string[] };
 export type CategoryFields = Pick<Category, "name" | "notes" | "difficulty" | "is_topical">;
 export type LinkFields = { difficulty_override: number | null; example_sentence: string | null };
 export type CategoryWord = LinkFields & {
@@ -68,6 +69,8 @@ export type ListParams = { search?: string; only?: string; offset?: number };
 export const DIFFICULTIES = ["Easy", "Medium", "Hard", "Very hard"];
 export const MAX_BULK_WORDS = 200;
 export const MAX_WORD_LENGTH = 50;
+export const MAX_CATEGORY_LENGTH = 256;
+export const WORDS_PER_GROUP = 4;
 
 function query({ search, only, offset }: ListParams): string {
   const params = new URLSearchParams();
@@ -87,7 +90,7 @@ export const studio = {
   deleteWord: (id: number) => call<void>("DELETE", `/studio/words/${id}`),
 
   categories: (params: ListParams) =>
-    call<Page<Category>>("GET", `/studio/categories${query(params)}`),
+    call<Page<CategoryItem>>("GET", `/studio/categories${query(params)}`),
   category: (id: number) => call<CategoryDetail>("GET", `/studio/categories/${id}`),
   createCategory: (fields: CategoryFields) => call<Created>("POST", "/studio/categories", fields),
   updateCategory: (id: number, fields: Partial<CategoryFields>) =>

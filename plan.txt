@@ -20,7 +20,7 @@ who contributed to that game.
 2. DECISIONS
 
 Agreed:
-  - React frontend and Python (FastAPI) backend.
+  - React frontend (with Tailwind CSS) and Python (FastAPI) backend.
   - Minimal deployment costs.
   - Topics are completely independent. Someone editing one topic is unaware
     that other topics exist.
@@ -141,7 +141,8 @@ Fixes compared with the old schema:
   - Links need a record of their author.
   - isDeleted defaulted to true and was never read.
   - The 3-character minimum blocked words such as "DJ".
-  - Lowercasing everything lost proper names.
+
+Words and category names are stored in lowercase, and shown in capitals.
 
 
 7. GAME GENERATOR

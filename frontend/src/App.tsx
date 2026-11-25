@@ -3,6 +3,7 @@ import { Link, Route, Routes } from "react-router-dom";
 import { api, type Topic, type User } from "./api";
 import Home from "./pages/Home";
 import SignIn from "./pages/SignIn";
+import { Alert, Button, linkClass } from "./ui";
 
 // Loaded only when needed, so players don't download it.
 const Studio = lazy(() => import("./studio/Studio"));
@@ -31,29 +32,39 @@ export default function App() {
     }
   }
 
-  if (!topic) return <main>{error ? <p role="alert">{error}</p> : <p>Loading…</p>}</main>;
+  if (!topic) {
+    return <main className="p-4">{error ? <Alert>{error}</Alert> : <p>Loading…</p>}</main>;
+  }
 
   const canEdit = user !== null && user.role !== "player";
   return (
     <>
-      <header>
-        <Link to="/" className="name">
-          {topic.name}
-        </Link>
-        <nav>
-          {canEdit && <Link to="/studio">Studio</Link>}
-          {user ? (
-            <>
-              <span className="email">{user.email}</span>
-              <button onClick={signOut}>Sign out</button>
-            </>
-          ) : (
-            <Link to="/sign-in">Sign in</Link>
-          )}
-        </nav>
+      <header className="border-b border-stone-300 dark:border-stone-700">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-x-6 gap-y-2 p-4">
+          <Link to="/" className="text-xl font-bold">
+            {topic.name}
+          </Link>
+          <nav className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {canEdit && (
+              <Link to="/studio" className={linkClass}>
+                Studio
+              </Link>
+            )}
+            {user ? (
+              <>
+                <span className="text-sm wrap-anywhere">{user.email}</span>
+                <Button onClick={signOut}>Sign out</Button>
+              </>
+            ) : (
+              <Link to="/sign-in" className={linkClass}>
+                Sign in
+              </Link>
+            )}
+          </nav>
+        </div>
       </header>
-      <main>
-        {error && <p role="alert">{error}</p>}
+      <main className="mx-auto grid max-w-4xl grid-cols-1 gap-4 p-4">
+        {error && <Alert>{error}</Alert>}
         <Suspense fallback={<p>Loading…</p>}>
           <Routes>
             <Route path="/" element={<Home topic={topic} />} />
@@ -74,7 +85,11 @@ function NoAccess({ user }: { user: User | null }) {
   if (!user) {
     return (
       <p>
-        The studio is for contributors. Please <Link to="/sign-in">sign in</Link>.
+        The studio is for contributors. Please{" "}
+        <Link to="/sign-in" className={linkClass}>
+          sign in
+        </Link>
+        .
       </p>
     );
   }

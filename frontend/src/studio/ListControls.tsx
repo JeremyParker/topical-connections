@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Button, Field, inputClass, mutedClass } from "../ui";
 import { useDebounced } from "./hooks";
+import { normalize } from "./names";
 
 const PAGE_SIZE = 50;
 
@@ -30,13 +32,16 @@ export function useListParams() {
 
 type Props = ReturnType<typeof useListParams> & {
   label: string;
+  placeholder: string;
+  maxLength: number;
+  create: (name: string) => ReactNode; // offers to create what was searched for
   filters: Record<string, string>;
   total: number | undefined;
   children: ReactNode;
 };
 
 export default function ListControls(props: Props) {
-  const { search, only, offset, update, label, filters, total, children } = props;
+  const { search, only, offset, update, label, placeholder, maxLength, filters, total } = props;
   const [typed, setTyped] = useState(search);
   const settled = useDebounced(typed);
 
@@ -46,16 +51,27 @@ export default function ListControls(props: Props) {
   }, [settled]);
   useEffect(() => setTyped(search), [search]);
 
+  const name = normalize(typed);
   return (
     <>
-      <div className="row">
-        <label className="grow">
-          {label}
-          <input type="search" value={typed} onChange={(e) => setTyped(e.target.value)} />
-        </label>
-        <label>
-          Show
-          <select value={only} onChange={(e) => update({ only: e.target.value })}>
+      <div className="flex flex-wrap items-end gap-4">
+        <Field label={label} className="min-w-0 grow basis-60">
+          <input
+            type="search"
+            autoComplete="off"
+            placeholder={placeholder}
+            maxLength={maxLength}
+            className={`${inputClass} uppercase placeholder:normal-case`}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        </Field>
+        <Field label="Show">
+          <select
+            className={inputClass}
+            value={only}
+            onChange={(e) => update({ only: e.target.value })}
+          >
             <option value="">All</option>
             {Object.entries(filters).map(([value, text]) => (
               <option key={value} value={value}>
@@ -63,28 +79,29 @@ export default function ListControls(props: Props) {
               </option>
             ))}
           </select>
-        </label>
+        </Field>
       </div>
-      {children}
+      {name && typed === search && props.create(name)}
+      {props.children}
       {total !== undefined && (
-        <div className="row">
-          <span className="grow">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`grow ${mutedClass}`}>
             {total === 0
               ? "Nothing found."
               : `${Math.min(offset + 1, total)}–${Math.min(offset + PAGE_SIZE, total)} of ${total}`}
           </span>
-          <button
+          <Button
             disabled={offset === 0}
             onClick={() => update({ offset: Math.max(0, offset - PAGE_SIZE) })}
           >
             Previous
-          </button>
-          <button
+          </Button>
+          <Button
             disabled={offset + PAGE_SIZE >= total}
             onClick={() => update({ offset: offset + PAGE_SIZE })}
           >
             Next
-          </button>
+          </Button>
         </div>
       )}
     </>

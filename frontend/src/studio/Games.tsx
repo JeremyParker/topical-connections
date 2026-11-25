@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Alert, Button, Card, Disclosure, mutedClass } from "../ui";
 import { type Candidate, DIFFICULTIES, type Game, studio } from "./api";
 import { useAction, useLoad } from "./hooks";
 
@@ -46,31 +47,33 @@ export default function Games() {
     <>
       <h1>Games</h1>
       <p>Generated games waiting for review, best score first. Answers stay hidden until opened.</p>
-      <div className="row">
-        <button disabled={busy} onClick={generate}>
+      <div>
+        <Button variant="primary" disabled={busy} onClick={generate}>
           {busy ? "Generating…" : `Generate ${BATCH} games`}
-        </button>
+        </Button>
       </div>
       <p role="status">{message}</p>
-      {(failed || error) && <p role="alert">{failed || error}</p>}
+      {(failed || error) && <Alert>{failed || error}</Alert>}
       {data?.items.map((c) => (
         <CandidateCard key={c.id} candidate={c} />
       ))}
       {data && (
-        <div className="row">
-          <span className="grow">{data.total === 0 ? "No games yet." : `${data.total} games`}</span>
-          <button
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`grow ${mutedClass}`}>
+            {data.total === 0 ? "No games yet." : `${data.total} games`}
+          </span>
+          <Button
             disabled={offset === 0}
             onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
           >
             Previous
-          </button>
-          <button
+          </Button>
+          <Button
             disabled={offset + PAGE_SIZE >= data.total}
             onClick={() => setOffset(offset + PAGE_SIZE)}
           >
             Next
-          </button>
+          </Button>
         </div>
       )}
     </>
@@ -80,20 +83,24 @@ export default function Games() {
 function CandidateCard({ candidate }: { candidate: Candidate }) {
   const { game } = candidate;
   return (
-    <section>
+    <Card className="grid gap-3">
       <h2>
         Game {candidate.id}: {Math.round(candidate.score)} points
       </h2>
-      <ul className="board">
+      <ul className="board grid grid-cols-4 gap-1 sm:gap-2">
         {boardOrder(game).map((word) => (
-          <li key={word.word_id}>{word.text}</li>
+          <li
+            key={word.word_id}
+            className="grid place-items-center rounded bg-stone-200 px-1 py-3 text-center text-xs font-semibold wrap-anywhere uppercase sm:text-sm dark:bg-stone-800"
+          >
+            {word.text}
+          </li>
         ))}
       </ul>
-      <details>
-        <summary>Show answers</summary>
+      <Disclosure label="Show answers">
         <Answers game={game} />
-      </details>
-    </section>
+      </Disclosure>
+    </Card>
   );
 }
 
@@ -107,21 +114,24 @@ function boardOrder(game: Game) {
 
 function Answers({ game }: { game: Game }) {
   return (
-    <ul>
+    <ul className="list-disc space-y-1 pl-5">
       {game.groups.map((group) => (
         <li key={group.category_id}>
-          <strong>{group.name}</strong> ({DIFFICULTIES[group.difficulty]}
-          {group.is_topical && ", topical"}): {group.words.map((w) => w.text).join(", ")}
+          <strong className="uppercase">{group.name}</strong> ({DIFFICULTIES[group.difficulty]}
+          {group.is_topical && ", topical"}):{" "}
+          <span className="uppercase">{group.words.map((w) => w.text).join(", ")}</span>
         </li>
       ))}
       {game.decoys.map((d) => (
         <li key={d.word}>
-          Decoy: {d.word} also fits {d.also_fits.join(", ")}
+          Decoy: <span className="uppercase">{d.word}</span> also fits{" "}
+          <span className="uppercase">{d.also_fits.join(", ")}</span>
         </li>
       ))}
       {game.red_herrings.map((h) => (
         <li key={h.name}>
-          Red herring: {h.words.join(", ")} all fit {h.name}
+          Red herring: <span className="uppercase">{h.words.join(", ")}</span> all fit{" "}
+          <span className="uppercase">{h.name}</span>
         </li>
       ))}
       <li>
