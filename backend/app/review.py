@@ -1,7 +1,6 @@
 """Reviewing candidates. Reviewers play each one blind, so its answers and score
 aren't sent until they've finished playing."""
 
-import hashlib
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -19,7 +18,7 @@ from generator.solver import solutions
 from .auth import Contributor, require_role
 from .games import load_graph, word_ids
 from .models import Candidate, GameEntry, PublishedGame, Review, ReviewPlay, User
-from .play import MAX_MISTAKES, is_one_away, progress
+from .play import MAX_MISTAKES, guess_problem, is_one_away, progress, shuffled
 from .studio import Id, LongText, lock_graph
 from .topics import Db
 
@@ -125,12 +124,7 @@ def is_finished(candidate: Candidate, play: ReviewPlay | None) -> bool:
 
 
 def board(candidate: Candidate) -> list[dict[str, Any]]:
-    """The words in a fixed order that says nothing about their groups."""
-
-    def key(word: dict[str, Any]) -> bytes:
-        return hashlib.sha256(f"{candidate.id}:{word['word_id']}".encode()).digest()
-
-    return sorted((w for g in candidate.game["groups"] for w in g["words"]), key=key)
+    return shuffled(candidate.game, str(candidate.id))
 
 
 def recheck(graph: Graph, game: dict[str, Any]) -> tuple[list[str], dict[str, Any] | None]:
@@ -198,7 +192,7 @@ def detail(db: DbSession, candidate: Candidate, play: ReviewPlay | None) -> Cand
             problems=problems,
             reviews=[
                 ReviewOut(
-                    reviewer=user.display_name or user.email,
+                    reviewer=user.display_name or user.email or "Anonymous",
                     verdict=review.verdict,
                     feedback=review.feedback,
                 )
@@ -270,13 +264,10 @@ def guess(candidate_id: Id, body: GuessIn, db: Db, user: Contributor) -> Candida
     if len(words) != GROUP_SIZE or not word_ids(candidate.game).issuperset(words):
         raise HTTPException(422, "Guess four different words from the board.")
     play = lock_play(db, candidate, user)
-    if is_finished(candidate, play):
+    if play.gave_up:
         raise HTTPException(409, "You've already finished this game.")
-    if words in play.guesses:
-        raise HTTPException(409, "You've already guessed that.")
-    found = {w for g in play.guesses if progress(candidate.game, [g]).solved for w in g}
-    if found.intersection(words):
-        raise HTTPException(409, "Some of those words are already in a group.")
+    if problem := guess_problem(candidate.game, play.guesses, words):
+        raise HTTPException(409, problem)
     play.guesses = [*play.guesses, words]
     db.commit()
     return detail(db, candidate, play)

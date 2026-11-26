@@ -3,9 +3,28 @@ const TOPIC = import.meta.env.VITE_TOPIC; // vite.config.ts makes sure it's set
 
 export type Topic = { name: string; topical_label: string };
 export type User = {
-  email: string;
+  email: string | null; // empty for anonymous players, who are known by a cookie
   display_name: string | null;
   role: "player" | "contributor" | "admin";
+};
+
+export type DailyGame = {
+  id: number;
+  number: number;
+  date: string;
+  board: { word_id: number; text: string }[];
+  groups: { name: string; color: number; word_ids: number[] }[]; // easiest first
+  max_mistakes: number;
+  credits: { names: string[]; others: number };
+};
+
+export type Play = {
+  game_id: number;
+  number: number;
+  date: string;
+  guesses: number[][];
+  won: boolean;
+  mistakes: number;
 };
 
 export class ApiError extends Error {
@@ -53,4 +72,13 @@ export const api = {
   verifyCode: (challenge: string, code: string) =>
     call<User>("POST", "/auth/verify", { challenge, code }),
   logout: () => call<void>("POST", "/auth/logout"),
+  updateMe: (display_name: string) => call<User>("PATCH", "/auth/me", { display_name }),
+  today: () =>
+    call<DailyGame>("GET", "/games/today").catch((e) => {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }),
+  plays: () => call<Play[]>("GET", "/plays"),
+  recordPlay: (game_id: number, guesses: number[][]) =>
+    call<Play[]>("POST", "/plays", { game_id, guesses }),
 };

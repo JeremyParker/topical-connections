@@ -48,9 +48,12 @@ class User(Created, Base):
     __tablename__ = "users"
     __table_args__ = (CheckConstraint("role IN ('player', 'contributor', 'admin')", name="role"),)
 
-    email: Mapped[str] = mapped_column(String(320), unique=True)  # stored lowercase
+    # Stored lowercase. Empty for anonymous players, who are known only by their cookie.
+    email: Mapped[str | None] = mapped_column(String(320), unique=True)
     display_name: Mapped[str | None] = mapped_column(String(50))  # shown in game credits
     role: Mapped[str] = mapped_column(String(20), server_default="player")
+    # Where an anonymous player was created, to rate-limit creating them.
+    ip_hash: Mapped[str | None] = mapped_column(String(64), index=True)
 
 
 class LoginCode(Created, Base):

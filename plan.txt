@@ -1,5 +1,5 @@
 TOPICAL CONNECTIONS: PROJECT PLAN
-Last updated: 25 November 2026
+Last updated: 26 November 2026
 
 
 1. WHAT WE ARE BUILDING
@@ -35,10 +35,11 @@ Agreed:
     the popular music scene, clubs, producers, record labels, gear, etc.
   - The music game is called FourFour. The repo is topical-connections.
   - The is_topical flag is on categories, not words (section 6).
+  - Group colors, easiest first: green, blue, orange, red, matching the share
+    squares. A streak is games won in a row.
+  - Players never need to sign in (section 5).
 
-Still to do:
-  - Check that the FourFour name and a suitable domain are available.
-  - Design our own colors and look, distinct from the New York Times game.
+Still to decide: see section 12.
 
 
 3. CODE STRUCTURE
@@ -46,12 +47,14 @@ Still to do:
 One repo, one backend app and one frontend app. The generator is a separate
 Python module, but not a separately deployed service.
 
-  backend/app/         FastAPI: play, content, review, accounts
+  backend/app/         FastAPI: daily game, content, review, scheduling,
+                       accounts
   backend/generator/   Pure Python: takes a graph, returns candidate games.
                        No database or web code.
   backend/migrations/  Alembic database migrations
   frontend/            Vite + React + TypeScript: the game, plus a content
-                       area at /studio that loads only when needed
+                       area at /studio that loads only when needed. The
+                       game's rules match backend/app/play.py.
 
 Generation is an occasional batch job. When a contributor asks for new
 candidates, the app queues a job row, and the same deployed image processes it.
@@ -64,7 +67,8 @@ candidates, the app queues a job row, and the same deployed image processes it.
   Database         Neon Postgres               Free to start
   Email            Resend or Amazon SES        Expected to be cheap or free
 
-Domain names are extra. Published Fly and Neon prices conflicted when checked
+None of this has been set up or tested yet (section 12). Domain names are
+extra. Published Fly and Neon prices conflicted when checked
 in November 2026, and email prices were not checked, so confirm all of them
 before committing.
 
@@ -92,15 +96,22 @@ per-topic configuration.
 
 5. LOGIN
 
-Playing does not require login. Anonymous stats stay in the browser and merge
-into the account at first sign-in.
+Playing does not require login. When a player first finishes a game, they get
+a cookie, and their plays are stored on the server against an anonymous user
+(a users row with no email). The cookie lasts 400 days and renews with each
+game. Creating anonymous players is rate-limited per IP.
+
+A later step will let players add an email, to reach their data on another
+device. Signing in to an email account moves the anonymous plays into it only
+if it has no plays at all, so histories are never mixed. The anonymous user is
+kept either way, for analytics.
 
   - A code only works in the browser that asked for it.
   - Codes have 6 digits, work once, expire after 10 minutes and allow 5
     attempts. Store an HMAC keyed with a server secret, not a plain hash.
   - Rate-limit requests per email and per IP. Respond identically whether or
     not the account exists.
-  - Keep sessions for about 90 days. Put a random token in an HttpOnly,
+  - Keep email sessions for about 90 days. Put a random token in an HttpOnly,
     Secure, SameSite=Lax, host-only cookie and store only the token's hash.
   - Serve the API on the same site as the game, e.g. api.yourgame.com.
   - Set up SPF, DKIM and DMARC for each sending domain.
@@ -111,7 +122,8 @@ into the account at first sign-in.
 
 Each topic's database contains:
 
-  users, login_codes, sessions
+  users            Email (empty for anonymous players), display name, role
+  login_codes, sessions
   words            Text, soft-delete flag
   categories       Name, notes, difficulty, is_topical
   links            Joins a word to a category: one meaning of the word.
@@ -214,12 +226,19 @@ of it. A game can be moved or withdrawn until its day starts.
 
 9. PUBLIC GAME
 
-  - One game per day, with sharing through an emoji grid and other viral
-    features to be defined.
-  - The browser checks guesses. When the game ends it submits them, and the
-    server recomputes and stores the result.
-  - Personal stats and streaks only.
-  - Contributor credits appear after the game.
+  - One game per day, the same for everyone, cached at the CDN until midnight
+    UTC.
+  - Sharing copies an emoji grid of the guesses, or opens the share sheet on
+    phones. Other viral features are still to be defined.
+  - The browser checks guesses, so the answers are in the page. When the game
+    ends it submits them, and the server recomputes and stores the result. The
+    first result for a game stands.
+  - Personal stats and streaks only. Streaks count by game number, so a day
+    with no game doesn't break one.
+  - Contributor credits appear after the game: display names of everyone who
+    added to its words, categories or links before approval, and its
+    approver. Those without a display name are counted, not named.
+  - Later: an archive of past games.
 
 
 10. MOVING FROM THE OLD DRAFTS
@@ -247,12 +266,58 @@ Notes:
 
 11. BUILD ORDER
 
-  1. Repo, schema, per-topic databases and email login
-  2. Content studio
-  3. Generator, tested on a synthetic graph while content grows
-  4. Blind review and scheduling
-  5. Public game, sharing, personal stats and contributor credits
-  6. Second topic
+  1. Repo, schema, per-topic databases and email login        Done
+  2. Content studio                                           Done
+  3. Generator, tested on a synthetic graph                   Done
+  4. Blind review and scheduling                              Done
+  5. Public game, sharing, personal stats and credits         Done
+  6. Second topic                                             After launch
 
-Build steps 2 and 3 close together. The biggest risk is whether the graph is
-dense enough to produce fun games.
+As of 26 November 2026, steps 1-5 are built and tested, with automated
+backend tests and a browser run on a throwaway database. Steps 4 and 5 are
+on branches step-4-review and step-5-game, awaiting merge. Everything has only
+been run locally, on made-up content.
+
+
+12. NEXT STEPS
+
+In order of priority. Steps 1 and 2 can run in parallel.
+
+  1. Real content. The biggest risk is still whether the graph is dense
+     enough to produce fun games. Add real music content in the studio,
+     generate and review games, and tune the generator's scoring and reuse
+     numbers (section 7) against reviews. Track how many links there are
+     against the targets in section 8.
+
+  2. Launch preparation. Nothing below has been tried yet.
+       - Check that the FourFour name and a suitable domain are available.
+       - Set the real sender address and website origins in topics.toml.
+       - Set up Resend (or SES), with SPF, DKIM and DMARC.
+       - Deploy a staging copy: API on Fly, database on Neon, frontend on
+         Cloudflare. Run migrations there.
+       - Set CLIENT_IP_HEADER (e.g. Fly-Client-IP), so rate limits see real
+         client addresses.
+       - Check that the CDN caches today's game until midnight UTC, so the
+         database can sleep (section 4). Recheck hosting prices.
+       - Test on real phones (including the share sheet), in Safari and
+         Firefox, and with a screen reader.
+       - Schedule enough approved games ahead of launch day.
+       - If connections-admin is still live, export anything wanted and take
+         it down (section 10).
+
+  3. Player accounts across devices. A player adds an email to their
+     anonymous user, keeping its plays (section 5). The tables, cookie and
+     rule for moving plays already exist; this needs the sign-up screens.
+
+  4. More for players: an archive of past games, other viral features (to be
+     defined), and refining our own look, distinct from the New York Times
+     game.
+
+  5. Second topic (build order step 6), once music is live and adding
+     content has proven workable.
+
+Known limitations, accepted for now:
+  - Answers are in the page, because the browser checks guesses.
+  - A game in progress is kept only in that browser.
+  - Clearing cookies or switching browser starts a new player until step 3.
+  - Credits use current display names, so renaming changes old credits.

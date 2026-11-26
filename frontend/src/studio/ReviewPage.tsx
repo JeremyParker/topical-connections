@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Topic } from "../api";
+import { Board } from "../game/Board";
 import {
   Alert,
   Button,
@@ -94,28 +95,12 @@ function Play({ data, busy, act }: { data: CandidateDetail; busy: boolean; act: 
       {data.solved.map((group) => (
         <Group key={group.category_id} group={group} />
       ))}
-      <div className="grid grid-cols-4 gap-1 sm:gap-2">
-        {data.board
-          .filter((w) => !solved.has(w.word_id))
-          .map((w) => {
-            const isSelected = selected.includes(w.word_id);
-            return (
-              <button
-                key={w.word_id}
-                aria-pressed={isSelected}
-                disabled={busy}
-                onClick={() => toggle(w.word_id)}
-                className={`min-h-16 rounded-md px-1 text-xs font-semibold wrap-anywhere uppercase sm:text-sm ${
-                  isSelected
-                    ? "bg-accent text-white dark:bg-accent-dark dark:text-stone-950"
-                    : "bg-stone-200 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700"
-                }`}
-              >
-                {w.text}
-              </button>
-            );
-          })}
-      </div>
+      <Board
+        words={data.board.filter((w) => !solved.has(w.word_id))}
+        selected={selected}
+        disabled={busy}
+        onToggle={toggle}
+      />
       <p role="status" className="min-h-6">
         {last && <GuessText guess={last} />}
       </p>
