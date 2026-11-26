@@ -58,6 +58,12 @@ Python module, but not a separately deployed service.
 
 Generation is an occasional batch job. When a contributor asks for new
 candidates, the app queues a job row, and the same deployed image processes it.
+There is no separate scheduler: the daily game changes by date.
+
+Local development runs entirely in Docker Compose (no Postgres on the laptop
+itself): "docker compose up" starts the database, the API and the website,
+migrates, and reloads on code changes. A debugger (debugpy) can attach to the
+API at any time. See README.md.
 
 
 4. HOSTING AND TOPICS
@@ -275,12 +281,14 @@ Notes:
   6. Second topic                                             After launch
 
 As of 26 November 2026, steps 1-5 are built and tested, with automated
-backend tests and a browser run on a throwaway database. Steps 4 and 5 are
-on branches step-4-review and step-5-game, awaiting merge. Everything has only
+backend tests and a browser run on a throwaway database. Everything has only
 been run locally, on made-up content.
 
-The deployment setup is written and checked locally, but not yet deployed. It
-is on the branch launch-prep. See DEPLOY.md.
+The deployment setup (DEPLOY.md), the Docker Compose development setup and CI
+are written and checked locally, but nothing is deployed yet.
+
+All of this is on the branch launch-prep, which also contains step-4-review
+and step-5-game. It awaits merging into main.
 
 
 12. NEXT STEPS

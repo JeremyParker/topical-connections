@@ -29,10 +29,14 @@ services:
     working_dir: /app
     # Migrates, then serves, restarting whenever the code changes. Login codes
     # are printed here: docker compose logs -f backend
+    #
+    # A debugger can attach on port 5678 at any time ("Attach to backend" in
+    # VS Code); the API doesn't wait for one. Anyone who connects can run code,
+    # so the port is only published to this machine.
     command: >
       sh -c "uv sync --locked &&
              uv run python -m app.cli migrate &&
-             uv run uvicorn app.main:create_app --factory --reload --host 0.0.0.0 --port 8000"
+             uv run python -m debugpy --listen 0.0.0.0:5678 -m uvicorn app.main:create_app --factory --reload --host 0.0.0.0 --port 8000"
     environment:
       ENVIRONMENT: development
       SECRET_KEY: local-development-secret-key-not-for-production
@@ -48,6 +52,7 @@ services:
       PYTHONUNBUFFERED: "1"
     ports:
       - "127.0.0.1:8000:8000"
+      - "127.0.0.1:5678:5678" # debugger
     volumes:
       - ./backend:/app
       - backend-venv:/venv
