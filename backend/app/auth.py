@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import ipaddress
 import logging
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -50,10 +51,20 @@ def cookie_name(settings: Settings, topic: Topic) -> str:
 
 
 def client_ip(request: Request, settings: Settings) -> str:
+    ip = request.client.host if request.client else "unknown"
     if settings.client_ip_header:
-        if ip := request.headers.get(settings.client_ip_header):
-            return ip
-    return request.client.host if request.client else "unknown"
+        ip = request.headers.get(settings.client_ip_header) or ip
+    if settings.cdn_ip_header and from_networks(ip, settings.cdn_networks):
+        ip = request.headers.get(settings.cdn_ip_header) or ip
+    return ip
+
+
+def from_networks(ip: str, networks: list) -> bool:
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(address in network for network in networks)
 
 
 def session_hash(request: Request, topic: CurrentTopic, settings: AppSettings) -> str | None:

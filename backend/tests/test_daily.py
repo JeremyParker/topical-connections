@@ -66,6 +66,7 @@ def test_todays_game(player, served):
     assert cache.startswith("public, max-age=")
     assert 0 < int(cache.split("=")[1]) <= 86400
     assert "set-cookie" not in response.headers
+    assert response.headers["access-control-allow-origin"] == "*"
 
 
 def test_no_game_today(player, served, music_db):
@@ -74,6 +75,7 @@ def test_no_game_today(player, served, music_db):
     response = player.get("/games/today")
     assert response.status_code == 404
     assert response.headers["cache-control"] == "public, max-age=60"
+    assert response.headers["access-control-allow-origin"] == "*"
 
 
 def test_numbers_count_served_games(player, served, music_db):

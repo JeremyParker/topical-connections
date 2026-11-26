@@ -36,12 +36,17 @@ export class ApiError extends Error {
   }
 }
 
-export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function call<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  credentials: RequestCredentials = "include",
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${BASE}/api/${TOPIC}${path}`, {
       method,
-      credentials: "include",
+      credentials,
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -73,8 +78,9 @@ export const api = {
     call<User>("POST", "/auth/verify", { challenge, code }),
   logout: () => call<void>("POST", "/auth/logout"),
   updateMe: (display_name: string) => call<User>("PATCH", "/auth/me", { display_name }),
+  // Without cookies, because the CDN gives everyone the same copy.
   today: () =>
-    call<DailyGame>("GET", "/games/today").catch((e) => {
+    call<DailyGame>("GET", "/games/today", undefined, "omit").catch((e) => {
       if (e instanceof ApiError && e.status === 404) return null;
       throw e;
     }),

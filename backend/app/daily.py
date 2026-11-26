@@ -23,6 +23,10 @@ from .topics import CurrentTopic, Db
 # Long enough for a won game with every mistake but the last, or a lost one.
 MAX_GUESSES = GROUP_SIZE + MAX_MISTAKES - 1
 NO_GAME_CACHE = 60  # seconds, so a game scheduled for today soon appears
+# The CDN keeps one copy of today's game for everyone, whatever origin asked
+# first (or none), so it must be readable from anywhere. It's fetched without
+# cookies, and the same game is public anyway.
+PUBLIC = {"Access-Control-Allow-Origin": "*"}
 
 router = APIRouter(prefix="/api/{topic_slug}", tags=["daily"])
 
@@ -140,9 +144,11 @@ def todays_game(response: Response, db: Db) -> DailyGame:
         raise HTTPException(
             404,
             "There's no game today. Please come back later.",
-            headers={"Cache-Control": f"public, max-age={NO_GAME_CACHE}"},
+            headers={"Cache-Control": f"public, max-age={NO_GAME_CACHE}", **PUBLIC},
         )
-    response.headers["Cache-Control"] = f"public, max-age={seconds_until_tomorrow()}"
+    response.headers.update(
+        {"Cache-Control": f"public, max-age={seconds_until_tomorrow()}", **PUBLIC}
+    )
     return DailyGame(
         id=game.id,
         number=db.scalar(select(game_number(game.serve_date))),

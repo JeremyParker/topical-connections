@@ -1,0 +1,16 @@
+// The frontend on Cloudflare Workers, as static files with no server code.
+// Deploy with npm run deploy:staging or npm run deploy:production. See DEPLOY.md.
+{
+  "name": "fourfour",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    // Any path that isn't a file gets index.html, so the app's own routes work.
+    "not_found_handling": "single-page-application",
+  },
+  "env": {
+    "staging": {
+      "name": "fourfour-staging",
+    },
+  },
+}

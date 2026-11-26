@@ -1,0 +1,10 @@
+# Topics for the staging deployment (TOPICS_FILE=topics.staging.toml).
+# See topics.toml for what each setting means, and topics.production.toml for
+# why the .example placeholders stop the app from starting.
+
+[music]
+name = "FourFour (staging)"
+topical_label = "is a musical category"
+email_from = "FourFour staging <login@fourfour.example>"
+database_url_env = "DATABASE_URL_MUSIC"
+origins = ["https://staging.fourfour.example"]

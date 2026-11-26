@@ -62,12 +62,13 @@ candidates, the app queues a job row, and the same deployed image processes it.
 
 4. HOSTING AND TOPICS
 
-  React frontend   Cloudflare static assets    Free
-  FastAPI          One 512 MB Fly machine      About $3-4/month
+  React frontend   Cloudflare Workers assets   Free
+  FastAPI          One 512 MB Fly machine,     About $3-4/month always on;
+                   behind Cloudflare           less, as it sleeps when idle
   Database         Neon Postgres               Free to start
   Email            Resend or Amazon SES        Expected to be cheap or free
 
-None of this has been set up or tested yet (section 12). Domain names are
+None of this has been set up yet; DEPLOY.md is the guide (section 12). Domain names are
 extra. Published Fly and Neon prices conflicted when checked
 in November 2026, and email prices were not checked, so confirm all of them
 before committing.
@@ -278,6 +279,9 @@ backend tests and a browser run on a throwaway database. Steps 4 and 5 are
 on branches step-4-review and step-5-game, awaiting merge. Everything has only
 been run locally, on made-up content.
 
+The deployment setup is written and checked locally, but not yet deployed. It
+is on the branch launch-prep. See DEPLOY.md.
+
 
 12. NEXT STEPS
 
@@ -289,16 +293,18 @@ In order of priority. Steps 1 and 2 can run in parallel.
      numbers (section 7) against reviews. Track how many links there are
      against the targets in section 8.
 
-  2. Launch preparation. Nothing below has been tried yet.
-       - Check that the FourFour name and a suitable domain are available.
-       - Set the real sender address and website origins in topics.toml.
-       - Set up Resend (or SES), with SPF, DKIM and DMARC.
-       - Deploy a staging copy: API on Fly, database on Neon, frontend on
-         Cloudflare. Run migrations there.
-       - Set CLIENT_IP_HEADER (e.g. Fly-Client-IP), so rate limits see real
-         client addresses.
-       - Check that the CDN caches today's game until midnight UTC, so the
-         database can sleep (section 4). Recheck hosting prices.
+  2. Launch preparation. The setup is written (DEPLOY.md): Fly configs for
+     staging and production, per-deployment topic files, client addresses
+     trusted through Cloudflare, a cache-safe today's game, the website on
+     Cloudflare Workers with security headers, and CI on GitHub. Still to do,
+     following DEPLOY.md:
+       - Check that the FourFour name and a suitable domain are available,
+         then replace the .example placeholders. Deploys refuse to run until
+         then.
+       - Create the Cloudflare, Fly, Neon and Resend accounts, and set up
+         SPF, DKIM and DMARC. Recheck hosting prices.
+       - Deploy staging, and check that Cloudflare caches today's game until
+         midnight UTC, so the API and database can sleep (section 4).
        - Test on real phones (including the share sheet), in Safari and
          Firefox, and with a screen reader.
        - Schedule enough approved games ahead of launch day.
