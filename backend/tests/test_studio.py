@@ -65,6 +65,15 @@ ROUTES = [
     ("GET", "/jobs/1"),
     ("GET", "/candidates"),
     ("GET", "/suggestions"),
+    ("GET", "/candidates/1"),
+    ("POST", "/candidates/1/guesses"),
+    ("POST", "/candidates/1/give-up"),
+    ("POST", "/candidates/1/review"),
+    ("POST", "/candidates/1/reopen"),
+    ("GET", "/schedule"),
+    ("PUT", "/schedule/1"),
+    ("POST", "/schedule/1/next-date"),
+    ("DELETE", "/schedule/1"),
 ]
 
 

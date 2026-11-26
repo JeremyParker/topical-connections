@@ -4,6 +4,8 @@ import CategoryList from "./CategoryList";
 import CategoryPage from "./CategoryPage";
 import Games from "./Games";
 import Overview from "./Overview";
+import ReviewPage from "./ReviewPage";
+import SchedulePage from "./SchedulePage";
 import WordList from "./WordList";
 import WordPage from "./WordPage";
 
@@ -29,6 +31,9 @@ export default function Studio({ topic }: { topic: Topic }) {
         <NavLink to="/studio/games" className={tab}>
           Games
         </NavLink>
+        <NavLink to="/studio/schedule" className={tab}>
+          Schedule
+        </NavLink>
       </nav>
       <Routes>
         <Route index element={<Overview />} />
@@ -37,6 +42,8 @@ export default function Studio({ topic }: { topic: Topic }) {
         <Route path="words" element={<WordList />} />
         <Route path="words/:id" element={<KeyedWord topic={topic} />} />
         <Route path="games" element={<Games />} />
+        <Route path="games/:id" element={<KeyedReview topic={topic} />} />
+        <Route path="schedule" element={<SchedulePage />} />
         <Route path="*" element={<p>Page not found.</p>} />
       </Routes>
     </div>
@@ -52,4 +59,9 @@ function KeyedCategory({ topic }: { topic: Topic }) {
 function KeyedWord({ topic }: { topic: Topic }) {
   const id = Number(useParams().id);
   return <WordPage key={id} id={id} topic={topic} />;
+}
+
+function KeyedReview({ topic }: { topic: Topic }) {
+  const id = Number(useParams().id);
+  return <ReviewPage key={id} id={id} topic={topic} />;
 }

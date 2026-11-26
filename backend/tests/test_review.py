@@ -1,0 +1,329 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import func, select, update
+
+from app.games import today
+from app.models import Candidate, GameEntry, PublishedGame, Review, ReviewPlay
+
+from .test_games import filled, generate  # noqa: F401
+from .test_studio import API, add_words, ok, studio  # noqa: F401
+
+
+@pytest.fixture
+def game(filled, music_db):  # noqa: F811
+    generate(filled, 1)
+    return music_db.scalars(select(Candidate)).one()
+
+
+def ids(group):
+    return [w["word_id"] for w in group["words"]]
+
+
+def url(game, action=""):
+    return f"{API}/candidates/{game.id}{action}"
+
+
+def guess(client, game, words):
+    return client.post(url(game, "/guesses"), json={"word_ids": words})
+
+
+def give_up(client, game):
+    return ok(client.post(url(game, "/give-up")))
+
+
+def decide(client, game, verdict="approve", **extra):
+    return client.post(url(game, "/review"), json={"verdict": verdict, **extra})
+
+
+def wrong_guesses(game):
+    """Different guesses that each have two words from one group."""
+    a, b, c, d = (ids(g) for g in game.game["groups"])
+    return [a[:2] + x for x in (b[:2], b[2:], c[:2], c[2:], d[:2])]
+
+
+def approve(client, db, count):
+    """Generates and approves games, returning their published ids."""
+    generate(client, count)
+    db.rollback()
+    for game in db.scalars(select(Candidate).order_by(Candidate.id)).all():
+        give_up(client, game)
+        assert decide(client, game).is_success
+    return list(db.scalars(select(PublishedGame.id).order_by(PublishedGame.id)))
+
+
+# --- playing blind ---
+
+
+def test_answers_are_hidden_until_finished(filled, game):  # noqa: F811
+    listed = filled.get(f"{API}/candidates")
+    shown = filled.get(url(game))
+    for response in (listed, shown):
+        for group in game.game["groups"]:
+            assert f'"{group["name"]}"' not in response.text
+        assert "score" not in response.text
+    assert ok(shown)["answers"] is None
+    assert {w["word_id"] for w in ok(shown)["board"]} == {
+        w for g in game.game["groups"] for w in ids(g)
+    }
+    assert ok(listed)["items"][0]["play"] == "not_started"
+
+
+def test_winning(filled, game):  # noqa: F811
+    for i, group in enumerate(game.game["groups"]):
+        state = ok(guess(filled, game, ids(group)[::-1]))
+        assert state["guesses"][-1]["result"] == "correct"
+        assert [g["name"] for g in state["solved"]] == [
+            g["name"] for g in game.game["groups"][: i + 1]
+        ]
+    assert state["won"] and state["mistakes"] == 0
+    assert state["answers"]["game"]["groups"] == game.game["groups"]
+    assert state["answers"]["problems"] == []
+    assert guess(filled, game, ids(game.game["groups"][0])).status_code == 409
+
+
+def test_losing(filled, game):  # noqa: F811
+    wrong = wrong_guesses(game)
+    for i in range(4):
+        state = ok(guess(filled, game, wrong[i]))
+        assert state["mistakes"] == i + 1
+        assert (state["answers"] is None) == (i < 3)
+    assert not state["won"]
+    assert guess(filled, game, wrong[4]).status_code == 409
+
+
+def test_one_away_and_bad_guesses(filled, game):  # noqa: F811
+    a, b, *_ = (ids(g) for g in game.game["groups"])
+    assert ok(guess(filled, game, a[:3] + b[:1]))["guesses"][-1]["result"] == "one_away"
+    assert ok(guess(filled, game, a[:2] + b[:2]))["guesses"][-1]["result"] == "wrong"
+    assert guess(filled, game, b[:1] + a[:3]).status_code == 409  # a repeat
+    assert guess(filled, game, a[:3] + a[:1]).status_code == 422
+    assert guess(filled, game, a[:3] + [10**6]).status_code == 422
+    assert guess(filled, game, a[:3]).status_code == 422
+    ok(guess(filled, game, a))
+    assert guess(filled, game, a[:1] + b[:3]).status_code == 409
+    assert ok(filled.get(url(game)))["mistakes"] == 2
+
+
+def test_parallel_guesses_are_all_counted(filled, game, music_db):  # noqa: F811
+    with ThreadPoolExecutor(5) as pool:
+        codes = [
+            r.status_code for r in pool.map(lambda w: guess(filled, game, w), wrong_guesses(game))
+        ]
+    assert sorted(codes) == [200, 200, 200, 200, 409]
+    assert len(music_db.scalars(select(ReviewPlay)).one().guesses) == 4
+
+
+# --- verdicts ---
+
+
+def test_must_play_before_reviewing(filled, game):  # noqa: F811
+    assert decide(filled, game).status_code == 409
+    ok(guess(filled, game, wrong_guesses(game)[0]))
+    assert decide(filled, game).status_code == 409
+    give_up(filled, game)
+    assert decide(filled, game).is_success
+
+
+def test_approving_queues_the_game(filled, game, music_db):  # noqa: F811
+    give_up(filled, game)
+    state = ok(decide(filled, game, feedback=" Good "))
+    assert state["status"] == "approved"
+    assert state["answers"]["reviews"][0]["feedback"] == "Good"
+    published = music_db.scalars(select(PublishedGame)).one()
+    assert published.serve_date is None
+    assert published.snapshot["groups"] == game.game["groups"]
+    entries = music_db.scalars(select(GameEntry)).all()
+    assert {(e.link_id, e.category_id) for e in entries} == {
+        (w["link_id"], g["category_id"]) for g in game.game["groups"] for w in g["words"]
+    }
+    assert decide(filled, game, "reject").status_code == 409
+
+
+def test_parallel_approvals_publish_once(filled, game, music_db):  # noqa: F811
+    give_up(filled, game)
+    with ThreadPoolExecutor(4) as pool:
+        codes = [r.status_code for r in pool.map(lambda _: decide(filled, game), range(4))]
+    assert sorted(codes) == [200, 409, 409, 409]
+    assert music_db.scalar(select(func.count()).select_from(PublishedGame)) == 1
+
+
+def test_rejecting_and_reopening(filled, game, music_db):  # noqa: F811
+    assert filled.post(url(game, "/reopen")).status_code == 409
+    give_up(filled, game)
+    assert ok(decide(filled, game, "reject", feedback="Dull"))["status"] == "rejected"
+    rejected = ok(filled.get(f"{API}/candidates", params={"status": "rejected"}))
+    assert [c["id"] for c in rejected["items"]] == [game.id]
+    assert ok(filled.post(url(game, "/reopen")))["status"] == "pending"
+    assert decide(filled, game).is_success
+    assert music_db.scalars(select(Review)).one().verdict == "approve"
+
+
+def test_missing_link_found_in_review_blocks_approval(filled, game):  # noqa: F811
+    """Adding links that allow a second solution makes the game unusable."""
+    give_up(filled, game)
+    first, second = game.game["groups"][:2]
+    # Swapping these two words gives another solution
+    add_words(filled, first["category_id"], second["words"][0]["text"])
+    add_words(filled, second["category_id"], first["words"][0]["text"])
+    problems = ok(filled.get(url(game)))["answers"]["problems"]
+    assert len(problems) == 1 and "another solution" in problems[0]
+    response = decide(filled, game)
+    assert response.status_code == 409 and "another solution" in response.json()["detail"]
+    assert decide(filled, game, "reject").is_success
+
+
+def test_deleted_link_blocks_approval(filled, game):  # noqa: F811
+    give_up(filled, game)
+    ok(filled.delete(f"{API}/links/{game.game['groups'][0]['words'][0]['link_id']}"))
+    assert "is no longer in" in decide(filled, game).json()["detail"]
+
+
+def test_lost_topical_mix_blocks_approval(filled, game):  # noqa: F811
+    give_up(filled, game)
+    for group in game.game["groups"]:
+        ok(filled.patch(f"{API}/categories/{group['category_id']}", json={"is_topical": True}))
+    assert "topical" in decide(filled, game).json()["detail"]
+
+
+def test_renames_must_be_seen_before_approval(filled, game, music_db):  # noqa: F811
+    give_up(filled, game)
+    group = game.game["groups"][0]
+    ok(filled.patch(f"{API}/categories/{group['category_id']}", json={"name": "renamed"}))
+    assert "names have changed" in decide(filled, game).json()["detail"]
+    shown = ok(filled.get(url(game)))["answers"]["game"]["groups"]
+    assert "renamed" in {g["name"] for g in shown}
+    assert decide(filled, game).is_success
+    snapshot = music_db.scalars(select(PublishedGame)).one().snapshot
+    ok(filled.patch(f"{API}/categories/{group['category_id']}", json={"name": "again"}))
+    music_db.expire_all()
+    assert music_db.scalars(select(PublishedGame)).one().snapshot == snapshot
+
+
+def test_verdicts_are_validated(filled, game):  # noqa: F811
+    give_up(filled, game)
+    assert decide(filled, game, "maybe").status_code == 422
+    assert filled.get(f"{API}/candidates/999").status_code == 404
+
+
+# --- scheduling ---
+
+
+def set_date(client, game_id, day):
+    return client.put(
+        f"{API}/schedule/{game_id}", json={"serve_date": None if day is None else str(day)}
+    )
+
+
+def dates(client):
+    return {g["id"]: g["serve_date"] for g in ok(client.get(f"{API}/schedule"))["games"]}
+
+
+@pytest.fixture
+def pair(filled, music_db):  # noqa: F811
+    """Two approved games, sharing exactly one meaning."""
+    a, b = approve(filled, music_db, 2)
+    mine = music_db.scalars(select(GameEntry).where(GameEntry.game_id == a)).first()
+    shared = {
+        (e.word_id, e.category_id)
+        for e in music_db.scalars(select(GameEntry).where(GameEntry.game_id == a))
+    }
+    for entry in music_db.scalars(select(GameEntry).where(GameEntry.game_id == b)).all():
+        if (entry.word_id, entry.category_id) in shared or entry.word_id == mine.word_id:
+            music_db.delete(entry)
+    music_db.flush()
+    music_db.add(
+        GameEntry(
+            game_id=b,
+            link_id=mine.link_id,
+            word_id=mine.word_id,
+            category_id=mine.category_id,
+        )
+    )
+    music_db.commit()
+    return a, b
+
+
+def test_same_meaning_needs_a_gap_both_ways(filled, pair):  # noqa: F811
+    a, b = pair
+    base = today() + timedelta(days=100)
+    assert set_date(filled, a, base).is_success
+    for days in (-29, -1, 1, 29):
+        response = set_date(filled, b, base + timedelta(days=days))
+        assert response.status_code == 409 and "can't repeat" in response.json()["detail"]
+    for days in (-30, 30):
+        assert set_date(filled, b, base + timedelta(days=days)).is_success
+    # Moving the first game is checked as well
+    assert set_date(filled, a, base + timedelta(days=5)).status_code == 409
+    assert set_date(filled, a, base).is_success  # its own date is fine
+
+
+def test_different_meaning_can_be_next_day(filled, pair, music_db):  # noqa: F811
+    a, b = pair
+    music_db.execute(
+        GameEntry.__table__.delete().where(
+            GameEntry.game_id == b,
+            GameEntry.word_id.in_(select(GameEntry.word_id).where(GameEntry.game_id == a)),
+        )
+    )
+    music_db.commit()
+    base = today() + timedelta(days=5)
+    assert set_date(filled, a, base).is_success
+    assert set_date(filled, b, base + timedelta(days=1)).is_success
+
+
+def test_next_date_skips_taken_and_conflicting_days(filled, pair):  # noqa: F811
+    a, b = pair
+    ok(filled.post(f"{API}/schedule/{a}/next-date"))
+    ok(filled.post(f"{API}/schedule/{b}/next-date"))
+    assert dates(filled) == {
+        a: str(today() + timedelta(days=1)),
+        b: str(today() + timedelta(days=31)),
+    }
+
+
+def test_dates_are_checked(filled, pair):  # noqa: F811
+    a, b = pair
+    assert set_date(filled, a, today() - timedelta(days=1)).status_code == 409
+    assert set_date(filled, a, today() + timedelta(days=1000)).status_code == 409
+    assert set_date(filled, a, "soon").status_code == 422
+    assert set_date(filled, 999, today()).status_code == 404
+    day = today() + timedelta(days=3)
+    assert set_date(filled, a, day).is_success
+    assert "already a game" in set_date(filled, b, day).json()["detail"]
+    assert set_date(filled, a, None).is_success
+    assert set_date(filled, b, day).is_success
+
+
+def test_parallel_scheduling_cant_share_a_date(filled, pair):  # noqa: F811
+    day = today() + timedelta(days=3)
+    with ThreadPoolExecutor(2) as pool:
+        codes = [r.status_code for r in pool.map(lambda g: set_date(filled, g, day), pair)]
+    assert sorted(codes) == [204, 409]
+
+
+def test_served_games_cant_change(filled, pair, music_db):  # noqa: F811
+    a, _ = pair
+    assert set_date(filled, a, today()).is_success
+    assert set_date(filled, a, today() + timedelta(days=1)).status_code == 409
+    assert filled.post(f"{API}/schedule/{a}/next-date").status_code == 409
+    assert filled.delete(f"{API}/schedule/{a}").status_code == 409
+    for days, listed in ((7, True), (8, False)):
+        music_db.execute(
+            update(PublishedGame)
+            .where(PublishedGame.id == a)
+            .values(serve_date=today() - timedelta(days=days))
+        )
+        music_db.commit()
+        assert (a in dates(filled)) == listed
+
+
+def test_withdrawing_returns_a_game_to_review(filled, game, music_db):  # noqa: F811
+    give_up(filled, game)
+    ok(decide(filled, game))
+    published = music_db.scalar(select(PublishedGame.id))
+    ok(filled.delete(f"{API}/schedule/{published}"))
+    assert ok(filled.get(url(game)))["status"] == "pending"
+    assert music_db.scalar(select(func.count()).select_from(GameEntry)) == 0
+    assert decide(filled, game).is_success

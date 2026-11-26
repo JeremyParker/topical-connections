@@ -182,6 +182,18 @@ class Candidate(Created, Base):
     job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"))
 
 
+class ReviewPlay(Created, Base):
+    """A reviewer's attempt at a candidate, before they see its answers."""
+
+    __tablename__ = "review_plays"
+    __table_args__ = (UniqueConstraint("candidate_id", "user_id"),)
+
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    guesses: Mapped[list[Any]] = mapped_column(server_default=text("'[]'::jsonb"))
+    gave_up: Mapped[bool] = mapped_column(server_default=text("false"))
+
+
 class Review(Created, Base):
     __tablename__ = "reviews"
     __table_args__ = (

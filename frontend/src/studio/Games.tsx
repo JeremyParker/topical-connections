@@ -1,21 +1,32 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, Disclosure, mutedClass } from "../ui";
-import { type Candidate, DIFFICULTIES, type Game, studio } from "./api";
+import { Link, useSearchParams } from "react-router-dom";
+import { Alert, Button, Card, Field, inputClass, linkClass, mutedClass } from "../ui";
+import { type Candidate, type CandidateStatus, studio } from "./api";
 import { useAction, useLoad } from "./hooks";
 
 const PAGE_SIZE = 50;
 const BATCH = 10;
-const SCORE_LABELS: Record<string, string> = {
-  decoys: "Decoys",
-  red_herrings: "Red herrings",
-  difficulty: "Difficulty spread",
-  topical_mix: "Topical mix",
-  freshness: "Freshness",
+
+const STATUSES: Record<CandidateStatus, string> = {
+  pending: "Waiting for review",
+  approved: "Approved",
+  rejected: "Rejected",
+};
+const ACTIONS: Record<Candidate["play"], string> = {
+  not_started: "Play",
+  playing: "Continue playing",
+  finished: "See answers",
 };
 
 export default function Games() {
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("status");
+  const status = asked && asked in STATUSES ? (asked as CandidateStatus) : "pending";
   const [offset, setOffset] = useState(0);
-  const { data, error, reload } = useLoad(() => studio.candidates({ offset }), [offset]);
+  const { data, error, reload } = useLoad(
+    () => studio.candidates(status, offset),
+    [status, offset],
+  );
   const [message, setMessage] = useState("");
   const { busy, error: failed, run } = useAction();
   const mounted = useRef(true);
@@ -46,7 +57,7 @@ export default function Games() {
   return (
     <>
       <h1>Games</h1>
-      <p>Generated games waiting for review, best score first. Answers stay hidden until opened.</p>
+      <p>Play a game without seeing its answers, then approve or reject it. The best come first.</p>
       <div>
         <Button variant="primary" disabled={busy} onClick={generate}>
           {busy ? "Generating…" : `Generate ${BATCH} games`}
@@ -54,9 +65,38 @@ export default function Games() {
       </div>
       <p role="status">{message}</p>
       {(failed || error) && <Alert>{failed || error}</Alert>}
-      {data?.items.map((c) => (
-        <CandidateCard key={c.id} candidate={c} />
-      ))}
+      <Field label="Show" className="max-w-60">
+        <select
+          className={inputClass}
+          value={status}
+          onChange={(e) => {
+            setOffset(0);
+            setParams({ status: e.target.value });
+          }}
+        >
+          {Object.entries(STATUSES).map(([value, text]) => (
+            <option key={value} value={value}>
+              {text}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <ul className="grid gap-2">
+        {data?.items.map((c) => (
+          <li key={c.id}>
+            <Card className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold">Game {c.id}</span>
+              <Link
+                to={`/studio/games/${c.id}`}
+                className={linkClass}
+                aria-label={`${ACTIONS[c.play]}: game ${c.id}`}
+              >
+                {ACTIONS[c.play]}
+              </Link>
+            </Card>
+          </li>
+        ))}
+      </ul>
       {data && (
         <div className="flex flex-wrap items-center gap-2">
           <span className={`grow ${mutedClass}`}>
@@ -77,68 +117,5 @@ export default function Games() {
         </div>
       )}
     </>
-  );
-}
-
-function CandidateCard({ candidate }: { candidate: Candidate }) {
-  const { game } = candidate;
-  return (
-    <Card className="grid gap-3">
-      <h2>
-        Game {candidate.id}: {Math.round(candidate.score)} points
-      </h2>
-      <ul className="board grid grid-cols-4 gap-1 sm:gap-2">
-        {boardOrder(game).map((word) => (
-          <li
-            key={word.word_id}
-            className="grid place-items-center rounded bg-stone-200 px-1 py-3 text-center text-xs font-semibold wrap-anywhere uppercase sm:text-sm dark:bg-stone-800"
-          >
-            {word.text}
-          </li>
-        ))}
-      </ul>
-      <Disclosure label="Show answers">
-        <Answers game={game} />
-      </Disclosure>
-    </Card>
-  );
-}
-
-/** A fixed order that doesn't give the groups away, as ids follow entry order. */
-function boardOrder(game: Game) {
-  const key = (id: number) => Math.imul(id, 2654435761) >>> 0;
-  return game.groups
-    .flatMap((group) => group.words)
-    .sort((a, b) => key(a.word_id) - key(b.word_id));
-}
-
-function Answers({ game }: { game: Game }) {
-  return (
-    <ul className="list-disc space-y-1 pl-5">
-      {game.groups.map((group) => (
-        <li key={group.category_id}>
-          <strong className="uppercase">{group.name}</strong> ({DIFFICULTIES[group.difficulty]}
-          {group.is_topical && ", topical"}):{" "}
-          <span className="uppercase">{group.words.map((w) => w.text).join(", ")}</span>
-        </li>
-      ))}
-      {game.decoys.map((d) => (
-        <li key={d.word}>
-          Decoy: <span className="uppercase">{d.word}</span> also fits{" "}
-          <span className="uppercase">{d.also_fits.join(", ")}</span>
-        </li>
-      ))}
-      {game.red_herrings.map((h) => (
-        <li key={h.name}>
-          Red herring: <span className="uppercase">{h.words.join(", ")}</span> all fit{" "}
-          <span className="uppercase">{h.name}</span>
-        </li>
-      ))}
-      <li>
-        {Object.entries(game.scores)
-          .map(([name, points]) => `${SCORE_LABELS[name] ?? name} ${points}`)
-          .join(", ")}
-      </li>
-    </ul>
   );
 }

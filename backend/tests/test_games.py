@@ -22,20 +22,21 @@ def generate(client, count=5):
     return ok(client.get(f"{API}/jobs/{job['id']}"))
 
 
-def candidates(client):
-    return ok(client.get(f"{API}/candidates"))["items"]
+def candidates(db):
+    db.rollback()
+    return [{"id": c.id, "game": c.game} for c in db.scalars(select(Candidate)).all()]
 
 
-def test_generates_and_saves_candidates(filled):
+def test_generates_and_saves_candidates(filled, music_db):
     job = generate(filled)
     assert job["status"] == "done", job
     assert job["result"]["created"] == 5 and job["result"]["problem"] is None
-    saved = candidates(filled)
+    saved = candidates(music_db)
     assert len(saved) == 5
     assert all(len(games.word_ids(c["game"])) == 16 for c in saved)
 
     generate(filled)
-    sets = [games.word_ids(c["game"]) for c in candidates(filled)]
+    sets = [games.word_ids(c["game"]) for c in candidates(music_db)]
     assert len(sets) == len(set(sets)) == 10
 
 
@@ -45,20 +46,20 @@ def test_empty_graph_explains_itself(studio):  # noqa: F811
     assert "There are 0" in job["result"]["problem"]
 
 
-def test_candidates_survive_edits(filled):
+def test_candidates_survive_edits(filled, music_db):
     generate(filled, 1)
-    before = candidates(filled)
+    before = candidates(music_db)
     for group in before[0]["game"]["groups"]:
         ok(filled.delete(f"{API}/categories/{group['category_id']}"))
-    assert candidates(filled) == before
+    assert candidates(music_db) == before
 
 
-def test_deleted_items_are_not_used(filled):
+def test_deleted_items_are_not_used(filled, music_db):
     page = ok(filled.get(f"{API}/categories"))["items"]
     gone = page[0]["id"]
     ok(filled.delete(f"{API}/categories/{gone}"))
     generate(filled, 10)
-    used = {g["category_id"] for c in candidates(filled) for g in c["game"]["groups"]}
+    used = {g["category_id"] for c in candidates(music_db) for g in c["game"]["groups"]}
     assert used and gone not in used
 
 
@@ -76,7 +77,7 @@ def test_published_meanings_are_not_reused(filled, music_db):
     music_db.commit()
     generate(filled, 10)
     used = {
-        w["link_id"] for c in candidates(filled) for g in c["game"]["groups"] for w in g["words"]
+        w["link_id"] for c in candidates(music_db) for g in c["game"]["groups"] for w in g["words"]
     }
     assert used and not used & {x.id for x in links}
 
