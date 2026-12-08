@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Alert, Button, Card, Field, inputClass, linkClass, mutedClass } from "../ui";
 import { type Candidate, type CandidateStatus, studio } from "./api";
-import { useAction, useLoad } from "./hooks";
+import { useLoad } from "./hooks";
+import NextGame from "./NextGame";
 
 const PAGE_SIZE = 50;
-const BATCH = 10;
 
 const STATUSES: Record<CandidateStatus, string> = {
-  pending: "Waiting for review",
+  pending: "Waiting for your review",
   approved: "Approved",
   rejected: "Rejected",
 };
@@ -23,48 +23,17 @@ export default function Games() {
   const asked = params.get("status");
   const status = asked && asked in STATUSES ? (asked as CandidateStatus) : "pending";
   const [offset, setOffset] = useState(0);
-  const { data, error, reload } = useLoad(
-    () => studio.candidates(status, offset),
-    [status, offset],
-  );
-  const [message, setMessage] = useState("");
-  const { busy, error: failed, run } = useAction();
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  function generate() {
-    void run(async () => {
-      setMessage("");
-      let job = await studio.generate(BATCH);
-      while (job.status === "queued" || job.status === "running") {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        if (!mounted.current) return;
-        job = await studio.job(job.id);
-      }
-      if (job.status === "failed") throw new Error(job.error ?? "Something went wrong.");
-      const created = job.result?.created ?? 0;
-      setMessage(job.result?.problem ?? `${created} new ${created === 1 ? "game" : "games"}.`);
-      await reload();
-    });
-  }
+  const { data, error } = useLoad(() => studio.candidates(status, offset), [status, offset]);
 
   return (
     <>
       <h1>Games</h1>
-      <p>Play a game without seeing its answers, then approve or reject it. The best come first.</p>
-      <div>
-        <Button variant="primary" disabled={busy} onClick={generate}>
-          {busy ? "Generating…" : `Generate ${BATCH} games`}
-        </Button>
-      </div>
-      <p role="status">{message}</p>
-      {(failed || error) && <Alert>{failed || error}</Alert>}
+      <p>
+        Play a game without seeing its answers, then approve or reject it. Each game is made when
+        you ask for it, so it never repeats a meaning that’s approved or waiting for someone else.
+      </p>
+      <NextGame />
+      {error && <Alert>{error}</Alert>}
       <Field label="Show" className="max-w-60">
         <select
           className={inputClass}

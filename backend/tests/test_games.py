@@ -1,11 +1,13 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from app import games
-from app.models import Candidate, GameEntry, Job, Link, PublishedGame, Word
+from app.models import Candidate, GameEntry, Link, PublishedGame, User, Word
 
+from .test_auth import sign_in
 from .test_studio import API, add_category, add_words, ok, studio  # noqa: F401
 
 
@@ -17,9 +19,29 @@ def filled(studio):  # noqa: F811
     return studio
 
 
-def generate(client, count=5):
-    job = ok(client.post(f"{API}/jobs", json={"count": count}))
-    return ok(client.get(f"{API}/jobs/{job['id']}"))
+@pytest.fixture
+def reviewer_two(app, mailer, music_db, filled):
+    """Another contributor, in their own browser."""
+    client = TestClient(app, base_url=str(filled.base_url))
+    sign_in(client, mailer, "second@example.com")
+    music_db.execute(update(User).values(role="contributor"))
+    music_db.commit()
+    return client
+
+
+def next_game(client):
+    return ok(client.post(f"{API}/candidates/next"))
+
+
+def generate(client, db, count):
+    """Makes games one after another, rejecting each so the next can be made."""
+    for _ in range(count):
+        made = next_game(client)
+        assert made["candidate_id"], made
+        db.execute(
+            update(Candidate).where(Candidate.id == made["candidate_id"]).values(status="rejected")
+        )
+        db.commit()
 
 
 def candidates(db):
@@ -27,27 +49,51 @@ def candidates(db):
     return [{"id": c.id, "game": c.game} for c in db.scalars(select(Candidate)).all()]
 
 
-def test_generates_and_saves_candidates(filled, music_db):
-    job = generate(filled)
-    assert job["status"] == "done", job
-    assert job["result"]["created"] == 5 and job["result"]["problem"] is None
-    saved = candidates(music_db)
-    assert len(saved) == 5
-    assert all(len(games.word_ids(c["game"])) == 16 for c in saved)
+def meanings(candidate):
+    return set(games.meanings(candidate["game"]))
 
-    generate(filled)
-    sets = [games.word_ids(c["game"]) for c in candidates(music_db)]
-    assert len(sets) == len(set(sets)) == 10
+
+def test_next_game_is_made_once_and_kept_until_decided(filled, music_db):
+    first = next_game(filled)
+    assert first["candidate_id"] and first["problem"] is None
+    assert next_game(filled) == first
+    [saved] = candidates(music_db)
+    assert len(games.word_ids(saved["game"])) == 16
+
+    music_db.execute(update(Candidate).values(status="rejected"))
+    music_db.commit()
+    assert next_game(filled)["candidate_id"] != first["candidate_id"]
+
+
+def test_reviewers_get_games_that_share_no_meaning(filled, reviewer_two, music_db):
+    mine, theirs = next_game(filled), next_game(reviewer_two)
+    assert mine["candidate_id"] != theirs["candidate_id"]
+    a, b = candidates(music_db)
+    assert not meanings(a) & meanings(b)
+    pending = ok(reviewer_two.get(f"{API}/candidates"))["items"]
+    assert [c["id"] for c in pending] == [theirs["candidate_id"]]
+
+
+def test_rejected_meanings_are_free_again(filled, music_db):
+    next_game(filled)
+    history = games.load_history(music_db, games.today())
+    [saved] = candidates(music_db)
+    assert all(history.is_blocked(w, c) for w, c in meanings(saved))
+
+    music_db.execute(update(Candidate).values(status="rejected"))
+    music_db.commit()
+    history = games.load_history(music_db, games.today())
+    assert not any(history.is_blocked(w, c) for w, c in meanings(saved))
 
 
 def test_empty_graph_explains_itself(studio):  # noqa: F811
-    job = generate(studio)
-    assert job["status"] == "done"
-    assert "There are 0" in job["result"]["problem"]
+    made = next_game(studio)
+    assert made["candidate_id"] is None
+    assert "There are 0" in made["problem"]
 
 
 def test_candidates_survive_edits(filled, music_db):
-    generate(filled, 1)
+    generate(filled, music_db, 1)
     before = candidates(music_db)
     for group in before[0]["game"]["groups"]:
         ok(filled.delete(f"{API}/categories/{group['category_id']}"))
@@ -58,7 +104,7 @@ def test_deleted_items_are_not_used(filled, music_db):
     page = ok(filled.get(f"{API}/categories"))["items"]
     gone = page[0]["id"]
     ok(filled.delete(f"{API}/categories/{gone}"))
-    generate(filled, 10)
+    generate(filled, music_db, 10)
     used = {g["category_id"] for c in candidates(music_db) for g in c["game"]["groups"]}
     assert used and gone not in used
 
@@ -75,7 +121,7 @@ def test_published_meanings_are_not_reused(filled, music_db):
             GameEntry(game_id=game.id, link_id=x.id, word_id=x.word_id, category_id=x.category_id)
         )
     music_db.commit()
-    generate(filled, 10)
+    generate(filled, music_db, 10)
     used = {
         w["link_id"] for c in candidates(music_db) for g in c["game"]["groups"] for w in g["words"]
     }
@@ -88,34 +134,6 @@ def test_next_free_date(filled, music_db):
         music_db.add(PublishedGame(snapshot={}, serve_date=today + timedelta(days=days)))
     music_db.flush()
     assert games.next_free_date(music_db, today) == today + timedelta(days=3)
-
-
-def test_one_job_at_a_time_and_stuck_jobs_expire(filled, music_db):
-    music_db.add(Job(kind="generate", params={"count": 1}, status="running"))
-    music_db.commit()
-    stuck = music_db.scalar(select(Job.id))
-    assert filled.post(f"{API}/jobs", json={}).status_code == 409
-
-    music_db.execute(update(Job).values(created_at=datetime.now(UTC) - timedelta(hours=1)))
-    music_db.commit()
-    assert ok(filled.get(f"{API}/jobs/{stuck}"))["status"] == "failed"
-    assert generate(filled)["status"] == "done"
-    assert ok(filled.get(f"{API}/jobs/{stuck}"))["error"] == "The job was interrupted."
-
-
-def test_failure_is_reported(filled, music_db, monkeypatch):
-    def broken(*args, **kwargs):
-        raise RuntimeError("secret detail")
-
-    monkeypatch.setattr(games, "generate", broken)
-    job = generate(filled)
-    assert (job["status"], job["error"]) == ("failed", "Something went wrong.")
-    assert music_db.scalar(select(Candidate.id)) is None
-
-
-@pytest.mark.parametrize("count", [0, 21, "x"])
-def test_bad_count(studio, count):  # noqa: F811
-    assert studio.post(f"{API}/jobs", json={"count": count}).status_code == 422
 
 
 def test_suggestions(studio):  # noqa: F811

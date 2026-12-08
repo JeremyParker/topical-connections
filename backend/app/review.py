@@ -16,7 +16,7 @@ from generator.history import History
 from generator.solver import solutions
 
 from .auth import Contributor, require_role
-from .games import load_graph, word_ids
+from .games import load_graph, load_history, next_free_date, today, word_ids
 from .models import Candidate, GameEntry, PublishedGame, Review, ReviewPlay, User
 from .play import MAX_MISTAKES, guess_problem, is_one_away, progress, shuffled
 from .studio import Id, LongText, lock_graph
@@ -160,6 +160,18 @@ def recheck(graph: Graph, game: dict[str, Any]) -> tuple[list[str], dict[str, An
     return [], to_json(graph, updated) | {"scores": game["scores"]}
 
 
+def reused(db: DbSession, game: dict[str, Any]) -> list[str]:
+    """Meanings in the game that an approved game uses too close to when this
+    one could be served. A reopened or withdrawn game may have gone stale."""
+    history = load_history(db, next_free_date(db, today()), pending=False)
+    return [
+        f"{w['text'].upper()} in {group['name'].upper()} is in another approved game."
+        for group in game["groups"]
+        for w in group["words"]
+        if history.is_blocked(w["word_id"], group["category_id"])
+    ]
+
+
 def names(game: dict[str, Any]) -> set[tuple[int, str, str]]:
     return {(w["link_id"], w["text"], g["name"]) for g in game["groups"] for w in g["words"]}
 
@@ -223,6 +235,8 @@ def list_candidates(
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> CandidatePage:
     where = Candidate.status == status
+    if status == "pending":
+        where &= Candidate.assigned_to == user.id  # each reviewer has their own
     rows = db.execute(
         select(Candidate, ReviewPlay)
         .outerjoin(
@@ -307,6 +321,8 @@ def review(candidate_id: Id, body: ReviewIn, db: Db, user: Contributor) -> Candi
             raise HTTPException(
                 409, "Some names have changed since you played. Check the answers again."
             )
+        if problems := reused(db, game):
+            raise HTTPException(409, " ".join(problems))
         candidate.game = game
         publish(db, candidate)
     candidate.status = {"approve": "approved", "reject": "rejected"}[body.verdict]
@@ -338,10 +354,11 @@ def publish(db: DbSession, candidate: Candidate) -> None:
 
 @router.post("/{candidate_id}/reopen")
 def reopen(candidate_id: Id, db: Db, user: Contributor) -> CandidateDetail:
-    """Makes a rejected game reviewable again."""
+    """Makes a rejected game reviewable again, by whoever reopened it."""
     candidate = get_candidate(db, candidate_id, lock=True)
     if candidate.status != "rejected":
         raise HTTPException(409, "Only rejected games can be reconsidered.")
     candidate.status = "pending"
+    candidate.assigned_to = user.id
     db.commit()
     return detail(db, candidate, get_play(db, candidate, user))

@@ -1,4 +1,7 @@
-Run locally in docker compose not bare metal
+reduce font size when the word is too long in the game.
+
+reuse the game board from the player experience in the contributor experience.
+
 move functionality out of cli.py into service classes.
 
 register domain

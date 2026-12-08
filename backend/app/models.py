@@ -182,7 +182,9 @@ class Candidate(Created, Base):
     game: Mapped[dict[str, Any]]
     score: Mapped[float]
     status: Mapped[str] = mapped_column(String(20), server_default="pending", index=True)
-    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"))
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"))  # from old batch jobs
+    # Who it's waiting for, while pending. Each reviewer gets their own games.
+    assigned_to: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
 
 
 class ReviewPlay(Created, Base):
