@@ -158,21 +158,6 @@ class Contribution(Created, Base):
 # --- games ---
 
 
-class Job(Created, Base):
-    __tablename__ = "jobs"
-    __table_args__ = (
-        CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status"),
-    )
-
-    kind: Mapped[str] = mapped_column(String(50))
-    params: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
-    status: Mapped[str] = mapped_column(String(20), server_default="queued", index=True)
-    requested_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
-    result: Mapped[dict[str, Any] | None]
-    error: Mapped[str | None]
-    finished_at: Mapped[datetime | None]
-
-
 class Candidate(Created, Base):
     __tablename__ = "candidates"
     __table_args__ = (
@@ -182,7 +167,6 @@ class Candidate(Created, Base):
     game: Mapped[dict[str, Any]]
     score: Mapped[float]
     status: Mapped[str] = mapped_column(String(20), server_default="pending", index=True)
-    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"))  # from old batch jobs
     # Who it's waiting for, while pending. Each reviewer gets their own games.
     assigned_to: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
 

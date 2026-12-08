@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Alert, Button, Card, Field, inputClass, linkClass, mutedClass } from "../ui";
+import { Alert, Card, Field, inputClass, linkClass } from "../ui";
 import { type Candidate, type CandidateStatus, studio } from "./api";
 import { useLoad } from "./hooks";
+import { Pager } from "./ListControls";
 import NextGame from "./NextGame";
-
-const PAGE_SIZE = 50;
 
 const STATUSES: Record<CandidateStatus, string> = {
   pending: "Waiting for your review",
@@ -14,7 +13,6 @@ const STATUSES: Record<CandidateStatus, string> = {
 };
 const ACTIONS: Record<Candidate["play"], string> = {
   not_started: "Play",
-  playing: "Continue playing",
   finished: "See answers",
 };
 
@@ -66,25 +64,7 @@ export default function Games() {
           </li>
         ))}
       </ul>
-      {data && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={`grow ${mutedClass}`}>
-            {data.total === 0 ? "No games yet." : `${data.total} games`}
-          </span>
-          <Button
-            disabled={offset === 0}
-            onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-          >
-            Previous
-          </Button>
-          <Button
-            disabled={offset + PAGE_SIZE >= data.total}
-            onClick={() => setOffset(offset + PAGE_SIZE)}
-          >
-            Next
-          </Button>
-        </div>
-      )}
+      {data && <Pager offset={offset} total={data.total} onChange={setOffset} />}
     </>
   );
 }

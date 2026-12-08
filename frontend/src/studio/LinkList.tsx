@@ -14,7 +14,7 @@ import { DIFFICULTIES, type LinkFields, studio } from "./api";
 import { DifficultyBadge, DifficultySelect } from "./CategoryForm";
 import { normalize } from "./names";
 
-export type LinkRow = {
+type LinkRow = {
   linkId: number;
   name: string; // the word or category the row is about
   title: ReactNode;
