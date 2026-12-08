@@ -13,7 +13,8 @@ export type DailyGame = {
   number: number;
   date: string;
   board: { word_id: number; text: string }[];
-  groups: { name: string; color: number; word_ids: number[] }[]; // easiest first
+  // Easiest first. Examples are example sentences, one for each word or null.
+  groups: { name: string; color: number; word_ids: number[]; examples: (string | null)[] }[];
   max_mistakes: number;
   credits: { names: string[]; others: number };
 };

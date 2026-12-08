@@ -1,6 +1,9 @@
 // The grid of words, and the bar a group becomes once it's found. The studio's
 // review page uses them too.
 
+import { Fragment, useState } from "react";
+import { Modal } from "../ui";
+
 const GROUP_COLORS = ["bg-group-0", "bg-group-1", "bg-group-2", "bg-group-3"];
 
 type Word = { word_id: number; text: string };
@@ -37,16 +40,45 @@ export function Board({ words, selected, disabled, onToggle }: BoardProps) {
   );
 }
 
-type GroupBarProps = { name: string; words: string[]; color: number; note?: string };
+type GroupBarProps = {
+  name: string;
+  words: string[];
+  examples?: (string | null)[]; // a word with an example sentence can be tapped to see it
+  color: number;
+  note?: string;
+};
 
-export function GroupBar({ name, words, color, note }: GroupBarProps) {
+export function GroupBar({ name, words, examples = [], color, note }: GroupBarProps) {
+  const [shown, setShown] = useState<number | null>(null);
   return (
     <div
       className={`grid min-h-16 place-content-center gap-0.5 rounded-md p-2 text-center text-stone-950 sm:min-h-20 ${GROUP_COLORS[color]}`}
     >
       <strong className="wrap-anywhere uppercase">{name}</strong>
-      <span className="text-sm wrap-anywhere uppercase">{words.join(", ")}</span>
+      <span className="text-sm wrap-anywhere uppercase">
+        {words.map((word, i) => (
+          <Fragment key={i}>
+            {i > 0 && ", "}
+            {examples[i] ? (
+              <button
+                className="uppercase underline decoration-dotted underline-offset-2"
+                aria-label={`${word}: show an example`}
+                onClick={() => setShown(i)}
+              >
+                {word}
+              </button>
+            ) : (
+              word
+            )}
+          </Fragment>
+        ))}
+      </span>
       {note && <span className="text-xs">{note}</span>}
+      {shown !== null && examples[shown] && (
+        <Modal label={`Example for ${words[shown]}`} onClose={() => setShown(null)}>
+          <p className="italic">“{examples[shown]}”</p>
+        </Modal>
+      )}
     </div>
   );
 }

@@ -67,6 +67,8 @@ function Playing({ topic, game, plays, onPlays }: PlayingProps) {
       key={i}
       name={game.groups[i].name}
       words={groups[i].map((w) => text.get(w) ?? "")}
+      // Only groups the player found offer their example sentences
+      examples={now.solved.includes(i) ? game.groups[i].examples : undefined}
       color={game.groups[i].color}
       note={note}
     />

@@ -1,6 +1,7 @@
 """Reviewing candidates. Reviewers play each one blind, so its answers and score
 aren't sent until they've finished playing."""
 
+from copy import deepcopy
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -17,7 +18,7 @@ from generator.solver import solutions
 
 from .auth import Contributor, require_role
 from .games import load_graph, load_history, next_free_date, today, word_ids
-from .models import Candidate, GameEntry, PublishedGame, Review, ReviewPlay, User
+from .models import Candidate, GameEntry, Link, PublishedGame, Review, ReviewPlay, User
 from .play import MAX_MISTAKES, guess_problem, is_one_away, progress, shuffled
 from .studio import Id, LongText, lock_graph
 from .topics import Db
@@ -336,8 +337,27 @@ def review(candidate_id: Id, body: ReviewIn, db: Db, user: Contributor) -> Candi
     return detail(db, candidate, play)
 
 
+def with_examples(db: DbSession, game: dict[str, Any]) -> dict[str, Any]:
+    """A copy of the game with the example sentences its links have now, so
+    that players can see them once a group is found."""
+    link_ids = [w["link_id"] for g in game["groups"] for w in g["words"]]
+    examples = dict(
+        db.execute(
+            select(Link.id, Link.example_sentence).where(
+                Link.id.in_(link_ids), Link.example_sentence.is_not(None)
+            )
+        ).all()
+    )
+    snapshot = deepcopy(game)
+    for group in snapshot["groups"]:
+        for word in group["words"]:
+            if word["link_id"] in examples:
+                word["example_sentence"] = examples[word["link_id"]]
+    return snapshot
+
+
 def publish(db: DbSession, candidate: Candidate) -> None:
-    game = PublishedGame(candidate_id=candidate.id, snapshot=candidate.game)
+    game = PublishedGame(candidate_id=candidate.id, snapshot=with_examples(db, candidate.game))
     db.add(game)
     db.flush()
     for group in candidate.game["groups"]:
