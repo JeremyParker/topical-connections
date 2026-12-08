@@ -67,9 +67,12 @@ export default function Finder<T extends Item>(props: Props<T>) {
     if (busy) return;
     const before = typed;
     change("");
+    setOpen(false); // so the result shows; typing opens the list again
     void run(async () => {
       try {
         setMessage(await action());
+        // On a phone, put the keyboard away so the result can be seen
+        if (window.matchMedia("(pointer: coarse)").matches) box.current?.blur();
       } catch (e) {
         setTyped((now) => now || before);
         throw e;
