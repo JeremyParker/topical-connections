@@ -1,16 +1,17 @@
 import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
 import { Alert, Field, inputClass, mutedClass } from "../ui";
-import { useAction, useDebounced, useLoad } from "./hooks";
+import type { Page } from "./api";
+import { useAction, useDebounced, useSearchPages } from "./hooks";
 import { normalize } from "./names";
 
-const MAX_SHOWN = 8;
+const LOAD_MORE_WITHIN = 100; // px from the bottom of the list
 
 type Item = { id: number };
 type Props<T extends Item> = {
   label: string;
   placeholder: string;
   maxLength: number;
-  search: (text: string) => Promise<T[]>; // an exact match must come first
+  search: (text: string, offset: number) => Promise<Page<T>>; // an exact match must come first
   nameOf: (item: T) => string;
   describe: (item: T) => ReactNode;
   used: Set<number>; // ids that can't be picked again
@@ -19,10 +20,11 @@ type Props<T extends Item> = {
   onCreate: (name: string) => Promise<string>;
 };
 
-/** A box that filters a dropdown while typing, to pick an item or create one.
+/** A box with a dropdown of every item, to pick one or create one. Typing
+ * filters the list, and scrolling loads more.
  *
  * Enter picks the exact match or creates what was typed, checking with the
- * server first, so it doesn't depend on which results have arrived. Similar
+ * server first, so it doesn't depend on which results have arrived. Other
  * items are picked only with the arrow keys or a click. */
 export default function Finder<T extends Item>(props: Props<T>) {
   const { label, placeholder, maxLength, search, nameOf, describe, used } = props;
@@ -33,19 +35,24 @@ export default function Finder<T extends Item>(props: Props<T>) {
   const { busy, error, run } = useAction();
   const listId = useId();
   const box = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
 
   const name = normalize(typed);
   const settled = useDebounced(name);
-  const { data, error: searchError } = useLoad(
-    async () => (settled ? await search(settled) : []),
-    [settled],
-  );
+  const results = useSearchPages((offset) => search(settled, offset), [settled]);
   // Until new results arrive, the old ones are narrowed to what's typed now.
-  const found = (data ?? []).filter((item) => normalize(nameOf(item)).includes(name));
-  const exact = found.find((item) => normalize(nameOf(item)) === name);
-  const similar = found.filter((item) => item !== exact).slice(0, MAX_SHOWN);
+  const found = results.items.filter((item) => normalize(nameOf(item)).includes(name));
+  const exact = name ? found.find((item) => normalize(nameOf(item)) === name) : undefined;
+  const similar = found.filter((item) => item !== exact);
   const pickable = similar.filter((item) => !used.has(item.id));
-  const shown = open && name !== "";
+  const shown = open;
+  const listStatus = results.loading
+    ? "Loading…"
+    : found.length === 0 && !name
+      ? "Nothing here yet."
+      : results.total !== null && results.items.length < results.total
+        ? `Showing ${results.items.length} of ${results.total}. Scroll for more.`
+        : "";
   const optionId = (id: number | null) => `${listId}-${id ?? "first"}`;
 
   function change(text: string) {
@@ -53,6 +60,7 @@ export default function Finder<T extends Item>(props: Props<T>) {
     setActive(null);
     setOpen(true);
     setMessage("");
+    if (list.current) list.current.scrollTop = 0;
   }
 
   function start(action: () => Promise<string>) {
@@ -77,7 +85,8 @@ export default function Finder<T extends Item>(props: Props<T>) {
 
   function submitTyped() {
     start(async () => {
-      const match = (await search(name)).find((item) => normalize(nameOf(item)) === name);
+      const { items } = await search(name, 0);
+      const match = items.find((item) => normalize(nameOf(item)) === name);
       return match ? pick(match) : props.onCreate(name);
     });
   }
@@ -93,20 +102,27 @@ export default function Finder<T extends Item>(props: Props<T>) {
     if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter") {
       event.preventDefault();
-      if (name) submitActive();
+      if (name || active !== null) submitActive();
     } else if (event.key === "Escape") {
       event.preventDefault(); // which would clear a search box
       setOpen(false);
       setActive(null);
-    } else if (name && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       setOpen(true);
+      // With nothing typed there's no first option, and null highlights nothing
       const ids = [null, ...pickable.map((item) => item.id)];
       const step = event.key === "ArrowDown" ? 1 : -1;
       const next = ids[(ids.indexOf(active) + step + ids.length) % ids.length];
       setActive(next);
+      if (next !== null && next === ids[ids.length - 1]) results.more();
       document.getElementById(optionId(next))?.scrollIntoView({ block: "nearest" });
     }
+  }
+
+  function onScroll() {
+    const el = list.current;
+    if (el && el.scrollTop + el.clientHeight > el.scrollHeight - LOAD_MORE_WITHIN) results.more();
   }
 
   function option(id: number | null, disabled: boolean, choose: () => void, content: ReactNode) {
@@ -152,7 +168,9 @@ export default function Finder<T extends Item>(props: Props<T>) {
             aria-expanded={shown}
             aria-controls={listId}
             aria-autocomplete="list"
-            aria-activedescendant={shown ? optionId(active) : undefined}
+            aria-activedescendant={
+              shown && (name || active !== null) ? optionId(active) : undefined
+            }
             autoComplete="off"
             maxLength={maxLength}
             placeholder={placeholder}
@@ -165,24 +183,32 @@ export default function Finder<T extends Item>(props: Props<T>) {
           />
         </Field>
         <ul
+          ref={list}
           id={listId}
           role="listbox"
           aria-label={label}
           hidden={!shown}
-          className="absolute inset-x-0 top-full z-10 mt-1 max-h-80 overflow-y-auto rounded-md border border-stone-400 bg-white shadow-lg dark:border-stone-600 dark:bg-stone-900"
+          onScroll={onScroll}
+          className="absolute inset-x-0 top-full z-10 mt-1 max-h-96 overflow-y-auto rounded-md border border-stone-400 bg-white shadow-lg dark:border-stone-600 dark:bg-stone-900"
         >
-          {option(
-            null,
-            busy,
-            submitTyped,
-            exact ? row(exact) : props.createLabel(name.toUpperCase()),
-          )}
+          {name &&
+            option(
+              null,
+              busy,
+              submitTyped,
+              exact ? row(exact) : props.createLabel(name.toUpperCase()),
+            )}
           {similar.map((item) =>
             option(item.id, busy || used.has(item.id), () => start(() => pick(item)), row(item)),
           )}
+          {listStatus && (
+            <li role="none" className={`px-3 py-2 ${mutedClass}`}>
+              {listStatus}
+            </li>
+          )}
         </ul>
       </div>
-      {(error || searchError) && <Alert>{error || searchError}</Alert>}
+      {(error || results.error) && <Alert>{error || results.error}</Alert>}
       <p role="status" className={`min-h-5 ${mutedClass}`}>
         {busy ? "Saving…" : message}
       </p>

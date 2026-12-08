@@ -24,7 +24,7 @@ export default function AddMeaning({ word, topic, onAdded }: Props) {
         label="Add to another category"
         placeholder="Type a category name"
         maxLength={MAX_CATEGORY_LENGTH}
-        search={async (search) => (await studio.categories({ search })).items}
+        search={(search, offset) => studio.categories({ search, offset })}
         nameOf={(c) => c.name}
         describe={(c) => <span className="uppercase">{c.words.join(", ") || "No words yet"}</span>}
         used={new Set(word.categories.map((c) => c.category_id))}
