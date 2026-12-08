@@ -16,6 +16,14 @@ export default function WordPage({ id, topic }: { id: number; topic: Topic }) {
       <h1 className="uppercase">{data.text}</h1>
       {error && <Alert>{error}</Alert>}
       <p>{data.is_topical ? "Topical" : "Not topical"}, based on its categories.</p>
+      <AddMeaning
+        word={data}
+        topic={topic}
+        onAdded={async (linkId) => {
+          await reload();
+          setAdded({ linkId });
+        }}
+      />
       <LinkList
         added={added}
         onChange={reload}
@@ -36,14 +44,6 @@ export default function WordPage({ id, topic }: { id: number; topic: Topic }) {
             </span>
           ),
         }))}
-      />
-      <AddMeaning
-        word={data}
-        topic={topic}
-        onAdded={async (linkId) => {
-          await reload();
-          setAdded({ linkId });
-        }}
       />
       <EditWord word={data} onSaved={reload} />
     </>
