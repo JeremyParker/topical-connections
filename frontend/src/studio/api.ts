@@ -86,12 +86,8 @@ export type ScheduledGame = {
   game: Game;
 };
 export type Schedule = { today: string; games: ScheduledGame[] };
-export type Job = {
-  id: number;
-  status: "queued" | "running" | "done" | "failed";
-  result: { created: number; problem: string | null } | null;
-  error: string | null;
-};
+// A game to review, or why none could be made
+export type NextGame = { candidate_id: number | null; problem: string | null };
 export type Suggestions = Record<"almost_usable" | "isolated", { id: number; name: string }[]>;
 type Created = { id: number };
 export type ListParams = { search?: string; only?: string; offset?: number };
@@ -134,8 +130,7 @@ export const studio = {
     call<void>("PATCH", `/studio/links/${id}`, fields),
   deleteLink: (id: number) => call<void>("DELETE", `/studio/links/${id}`),
 
-  generate: (count: number) => call<Job>("POST", "/studio/jobs", { count }),
-  job: (id: number) => call<Job>("GET", `/studio/jobs/${id}`),
+  nextGame: () => call<NextGame>("POST", "/studio/candidates/next"),
   candidates: (status: CandidateStatus, offset: number) =>
     call<Page<Candidate>>("GET", `/studio/candidates?status=${status}&offset=${offset}`),
   candidate: (id: number) => call<CandidateDetail>("GET", `/studio/candidates/${id}`),

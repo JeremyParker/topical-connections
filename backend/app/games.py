@@ -1,14 +1,12 @@
-"""Generating candidate games."""
+"""Generating candidate games, one at a time for each reviewer."""
 
-import logging
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from pydantic import BaseModel, Field
-from sqlalchemy import func, select, update
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
-from sqlalchemy.orm import sessionmaker
 
 from generator import graph as g
 from generator.generate import generate, to_json
@@ -16,16 +14,11 @@ from generator.history import History, Use
 from generator.suggest import suggest
 
 from .auth import Contributor, require_role
-from .models import Candidate, Category, GameEntry, Job, Link, PublishedGame, Word
-from .studio import Id
-from .topics import Db, TopicRuntime, get_runtime
+from .models import Candidate, Category, GameEntry, Link, PublishedGame, Word
+from .topics import Db
 
-MAX_CANDIDATES = 20
-# Generation takes seconds, so a job this old was lost to a restart.
-JOB_TIMEOUT = timedelta(minutes=2)
-JOB_LOCK = 4445
+GENERATION_LOCK = 4445
 
-log = logging.getLogger("uvicorn.error")
 router = APIRouter(
     prefix="/api/{topic_slug}/studio",
     tags=["games"],
@@ -33,16 +26,9 @@ router = APIRouter(
 )
 
 
-class GenerateIn(BaseModel):
-    count: int = Field(default=10, ge=1, le=MAX_CANDIDATES)
-
-
-class JobOut(BaseModel):
-    id: int
-    status: str
-    created_at: datetime
-    result: dict[str, Any] | None
-    error: str | None
+class NextOut(BaseModel):
+    candidate_id: int | None
+    problem: str | None  # why there's no game, for contributors to act on
 
 
 class CategoryLink(BaseModel):
@@ -92,96 +78,58 @@ def next_free_date(db: DbSession, after: date) -> date:
     return day
 
 
-def load_history(db: DbSession, on: date) -> History:
+def load_history(db: DbSession, on: date, *, pending: bool = True) -> History:
+    """Meanings used by approved games, and by games waiting for review unless
+    `pending` is false. Waiting games count as served on the day `on`."""
     rows = db.execute(
         select(GameEntry.word_id, GameEntry.category_id, PublishedGame.serve_date).join(
             PublishedGame, PublishedGame.id == GameEntry.game_id
         )
     )
-    return History((Use(*row) for row in rows), on)
+    uses = [Use(*row) for row in rows]
+    if pending:
+        for game in db.scalars(select(Candidate.game).where(Candidate.status == "pending")):
+            uses += [Use(word, category, None) for word, category in meanings(game)]
+    return History(uses, on)
+
+
+def meanings(game: dict[str, Any]) -> list[tuple[int, int]]:
+    """The (word, category) pairs of a game."""
+    return [(w["word_id"], g["category_id"]) for g in game["groups"] for w in g["words"]]
 
 
 def word_ids(game: dict[str, Any]) -> frozenset[int]:
     return frozenset(w["word_id"] for group in game["groups"] for w in group["words"])
 
 
-def run_generation(sessions: sessionmaker[DbSession], job_id: int) -> None:
-    try:
-        with sessions() as db:
-            job = db.get_one(Job, job_id)
-            job.status = "running"
-            count = job.params["count"]
-            db.commit()
-
-            graph = load_graph(db)
-            history = load_history(db, next_free_date(db, today()))
-            avoid = {word_ids(game) for game in db.scalars(select(Candidate.game))}
-            # Don't hold a connection while computing
-            db.rollback()
-
-            result = generate(graph, history, count, avoid=avoid)
-
-            job = db.get_one(Job, job_id, with_for_update=True, populate_existing=True)
-            if job.status != "running":
-                return  # it timed out
-            for game in result.games:
-                db.add(Candidate(game=to_json(graph, game), score=game.score, job_id=job_id))
-            job.status = "done"
-            job.result = {
-                "created": len(result.games),
-                "problem": result.problem,
-                "stats": result.stats,
-            }
-            job.finished_at = func.now()
-            db.commit()
-    except Exception:
-        log.exception("generation job %s failed", job_id)
-        with sessions() as db:
-            db.execute(
-                update(Job)
-                .where(Job.id == job_id)
-                .values(status="failed", error="Something went wrong.", finished_at=func.now())
-            )
-            db.commit()
-
-
-@router.post("/jobs", status_code=202)
-def start_generation(
-    body: GenerateIn,
-    tasks: BackgroundTasks,
-    runtime: Annotated[TopicRuntime, Depends(get_runtime)],
-    db: Db,
-    user: Contributor,
-) -> JobOut:
-    db.execute(select(func.pg_advisory_xact_lock(JOB_LOCK)))
-    active = Job.status.in_(("queued", "running"))
-    db.execute(
-        update(Job)
-        .where(active, Job.created_at < func.now() - JOB_TIMEOUT)
-        .values(status="failed", error="The job was interrupted.", finished_at=func.now())
+@router.post("/candidates/next")
+def next_candidate(db: Db, user: Contributor) -> NextOut:
+    """The reviewer's oldest game waiting for review, or a new one made for them
+    now, so that it avoids every meaning approved or waiting for someone else."""
+    # One at a time, so that each sees the games made before it
+    db.execute(select(func.pg_advisory_xact_lock(GENERATION_LOCK)))
+    waiting = db.scalar(
+        select(Candidate.id)
+        .where(Candidate.status == "pending", Candidate.assigned_to == user.id)
+        .order_by(Candidate.created_at, Candidate.id)
+        .limit(1)
     )
-    if db.scalar(select(Job.id).where(active).limit(1)):
+    if waiting is not None:
         db.commit()
-        raise HTTPException(409, "Games are already being generated.")
-    job = Job(kind="generate", params={"count": body.count}, requested_by=user.id)
-    db.add(job)
+        return NextOut(candidate_id=waiting, problem=None)
+
+    graph = load_graph(db)
+    history = load_history(db, next_free_date(db, today()))
+    avoid = {word_ids(game) for game in db.scalars(select(Candidate.game))}
+    result = generate(graph, history, 1, avoid=avoid)
+    if not result.games:
+        db.commit()
+        return NextOut(candidate_id=None, problem=result.problem or "No game could be made.")
+    game = result.games[0]
+    candidate = Candidate(game=to_json(graph, game), score=game.score, assigned_to=user.id)
+    db.add(candidate)
     db.commit()
-    db.refresh(job)
-    out = JobOut.model_validate(job, from_attributes=True)
-    tasks.add_task(run_generation, runtime.sessions, job.id)
-    return out
-
-
-@router.get("/jobs/{job_id}")
-def get_job(job_id: Id, db: Db) -> JobOut:
-    job = db.get(Job, job_id)
-    if job is None:
-        raise HTTPException(404, "That job doesn't exist.")
-    out = JobOut.model_validate(job, from_attributes=True)
-    if job.status in ("queued", "running") and job.created_at < datetime.now(UTC) - JOB_TIMEOUT:
-        out.status = "failed"
-        out.error = "The job was interrupted."
-    return out
+    return NextOut(candidate_id=candidate.id, problem=None)
 
 
 @router.get("/suggestions")

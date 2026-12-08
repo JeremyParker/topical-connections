@@ -18,6 +18,7 @@ import Answers from "./Answers";
 import { type CandidateDetail, studio } from "./api";
 import { DifficultyBadge } from "./CategoryForm";
 import { useAction, useLoad } from "./hooks";
+import NextGame from "./NextGame";
 
 const RESULTS = { correct: "correct", one_away: "one away", wrong: "wrong" };
 
@@ -246,6 +247,7 @@ function Finished({ data, answers, topic, busy, act, reload }: FinishedProps) {
           </Button>
         </div>
       )}
+      {data.status !== "pending" && <NextGame />}
     </>
   );
 }

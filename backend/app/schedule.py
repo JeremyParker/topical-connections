@@ -11,7 +11,7 @@ from sqlalchemy.orm import aliased
 
 from generator.history import LINK_MIN_GAP
 
-from .auth import require_role
+from .auth import Contributor, require_role
 from .games import today
 from .models import Candidate, Category, GameEntry, PublishedGame, Word
 from .studio import Id
@@ -161,11 +161,13 @@ def set_next_date(game_id: Id, db: Db) -> None:
 
 
 @router.delete("/{game_id}", status_code=204)
-def withdraw(game_id: Id, db: Db) -> None:
-    """Takes a game out of the queue, so that it needs review again."""
+def withdraw(game_id: Id, db: Db, user: Contributor) -> None:
+    """Takes a game out of the queue, so that it needs review again, by whoever
+    withdrew it."""
     game = get_changeable(db, game_id)
     if game.candidate_id is not None:
         candidate = db.get_one(Candidate, game.candidate_id, with_for_update=True)
         candidate.status = "pending"
+        candidate.assigned_to = user.id
     db.delete(game)
     db.commit()

@@ -7,14 +7,15 @@ from sqlalchemy import func, select, update
 from app.games import today
 from app.models import Candidate, GameEntry, PublishedGame, Review, ReviewPlay
 
-from .test_games import filled, generate  # noqa: F401
+from .test_games import filled, next_game, reviewer_two  # noqa: F401
 from .test_studio import API, add_words, ok, studio  # noqa: F401
 
 
 @pytest.fixture
 def game(filled, music_db):  # noqa: F811
-    generate(filled, 1)
-    return music_db.scalars(select(Candidate)).one()
+    made = next_game(filled)
+    music_db.rollback()
+    return music_db.get_one(Candidate, made["candidate_id"])
 
 
 def ids(group):
@@ -44,10 +45,11 @@ def wrong_guesses(game):
 
 
 def approve(client, db, count):
-    """Generates and approves games, returning their published ids."""
-    generate(client, count)
-    db.rollback()
-    for game in db.scalars(select(Candidate).order_by(Candidate.id)).all():
+    """Makes and approves games one at a time, returning their published ids."""
+    for _ in range(count):
+        made = next_game(client)
+        db.rollback()
+        game = db.get_one(Candidate, made["candidate_id"])
         give_up(client, game)
         assert decide(client, game).is_success
     return list(db.scalars(select(PublishedGame.id).order_by(PublishedGame.id)))
@@ -158,6 +160,38 @@ def test_rejecting_and_reopening(filled, game, music_db):  # noqa: F811
     assert ok(filled.post(url(game, "/reopen")))["status"] == "pending"
     assert decide(filled, game).is_success
     assert music_db.scalars(select(Review)).one().verdict == "approve"
+
+
+def test_reopened_games_go_to_whoever_reopened_them(filled, reviewer_two, game):  # noqa: F811
+    give_up(filled, game)
+    ok(decide(filled, game, "reject"))
+    ok(reviewer_two.post(url(game, "/reopen")))
+    assert next_game(reviewer_two)["candidate_id"] == game.id
+    assert ok(filled.get(f"{API}/candidates"))["items"] == []
+
+
+def test_approving_a_game_that_reuses_an_approved_meaning_is_refused(filled, game, music_db):  # noqa: F811
+    """A reopened game can go stale, when another game is approved meanwhile."""
+    give_up(filled, game)
+    ok(decide(filled, game, "reject"))
+    group = game.game["groups"][0]
+    word = group["words"][0]
+    other = PublishedGame(snapshot={})
+    music_db.add(other)
+    music_db.flush()
+    music_db.add(
+        GameEntry(
+            game_id=other.id,
+            link_id=word["link_id"],
+            word_id=word["word_id"],
+            category_id=group["category_id"],
+        )
+    )
+    music_db.commit()
+    ok(filled.post(url(game, "/reopen")))
+    refused = decide(filled, game)
+    assert refused.status_code == 409
+    assert f"{word['text'].upper()} in {group['name'].upper()}" in refused.json()["detail"]
 
 
 def test_missing_link_found_in_review_blocks_approval(filled, game):  # noqa: F811
