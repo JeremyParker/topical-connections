@@ -1,6 +1,6 @@
 import { GROUP_SIZE, isOneAway, isRepeat, progress } from "./rules";
 
-export type GameState = {
+type GameState = {
   order: number[]; // word ids, as laid out on the board
   selected: number[];
   guesses: number[][];
@@ -8,7 +8,7 @@ export type GameState = {
   gaveUp: boolean; // only reviewers can give up
 };
 
-export type GameAction =
+type GameAction =
   | { type: "toggle"; word: number }
   | { type: "deselect" }
   | { type: "shuffle"; order: number[] } // shuffled outside, so the reducer stays pure

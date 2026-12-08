@@ -10,7 +10,7 @@ import { gameReducer, shuffle } from "./reducer";
 import { progress } from "./rules";
 import { loadGuesses, type PlayKind, saveGuesses } from "./storage";
 
-export type Playable = Pick<DailyGame, "id" | "board" | "groups" | "max_mistakes">;
+type Playable = Pick<DailyGame, "id" | "board" | "groups" | "max_mistakes">;
 
 /** A game's state, resumed from storage unless `recorded` guesses are given. */
 export function usePlay(game: Playable, kind: PlayKind, recorded?: number[][]) {

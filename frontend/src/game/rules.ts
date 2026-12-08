@@ -2,7 +2,7 @@
 
 export const GROUP_SIZE = 4;
 
-export type Progress = { solved: number[]; mistakes: number; won: boolean; finished: boolean };
+type Progress = { solved: number[]; mistakes: number; won: boolean; finished: boolean };
 
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
 

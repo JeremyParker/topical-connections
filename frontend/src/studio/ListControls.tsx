@@ -84,26 +84,29 @@ export default function ListControls(props: Props) {
       {name && typed === search && props.create(name)}
       {props.children}
       {total !== undefined && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={`grow ${mutedClass}`}>
-            {total === 0
-              ? "Nothing found."
-              : `${Math.min(offset + 1, total)}–${Math.min(offset + PAGE_SIZE, total)} of ${total}`}
-          </span>
-          <Button
-            disabled={offset === 0}
-            onClick={() => update({ offset: Math.max(0, offset - PAGE_SIZE) })}
-          >
-            Previous
-          </Button>
-          <Button
-            disabled={offset + PAGE_SIZE >= total}
-            onClick={() => update({ offset: offset + PAGE_SIZE })}
-          >
-            Next
-          </Button>
-        </div>
+        <Pager offset={offset} total={total} onChange={(offset) => update({ offset })} />
       )}
     </>
+  );
+}
+
+type PagerProps = { offset: number; total: number; onChange: (offset: number) => void };
+
+/** Where a list stands, with Previous and Next. Pages match the server's. */
+export function Pager({ offset, total, onChange }: PagerProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className={`grow ${mutedClass}`}>
+        {total === 0
+          ? "Nothing found."
+          : `${Math.min(offset + 1, total)}–${Math.min(offset + PAGE_SIZE, total)} of ${total}`}
+      </span>
+      <Button disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - PAGE_SIZE))}>
+        Previous
+      </Button>
+      <Button disabled={offset + PAGE_SIZE >= total} onClick={() => onChange(offset + PAGE_SIZE)}>
+        Next
+      </Button>
+    </div>
   );
 }

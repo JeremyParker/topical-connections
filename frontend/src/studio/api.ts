@@ -1,6 +1,6 @@
 import { call, type DailyGame } from "../api";
 
-export type CategoryRef = { id: number; name: string; is_topical: boolean };
+type CategoryRef = { id: number; name: string; is_topical: boolean };
 export type Word = { id: number; text: string; is_topical: boolean; categories: CategoryRef[] };
 export type Category = {
   id: number;
@@ -10,17 +10,17 @@ export type Category = {
   is_topical: boolean;
   word_count: number;
 };
-export type CategoryItem = Category & { words: string[] };
+type CategoryItem = Category & { words: string[] };
 export type CategoryFields = Pick<Category, "name" | "notes" | "difficulty" | "is_topical">;
 export type LinkFields = { difficulty_override: number | null; example_sentence: string | null };
-export type CategoryWord = LinkFields & {
+type CategoryWord = LinkFields & {
   link_id: number;
   word_id: number;
   text: string;
   meanings: number;
 };
-export type CategoryDetail = Category & { words: CategoryWord[] };
-export type WordCategory = LinkFields & {
+type CategoryDetail = Category & { words: CategoryWord[] };
+type WordCategory = LinkFields & {
   link_id: number;
   category_id: number;
   name: string;
@@ -34,7 +34,7 @@ export type WordDetail = {
   categories: WordCategory[];
 };
 export type Page<T> = { total: number; items: T[] };
-export type Summary = {
+type Summary = {
   words: number;
   categories: number;
   links: number;
@@ -42,7 +42,7 @@ export type Summary = {
   categories_needing_words: number;
   words_with_one_meaning: number;
 };
-export type AddedWord = { id: number; result: "created" | "linked" | "already_there" };
+type AddedWord = { id: number; result: "created" | "linked" | "already_there" };
 export type Game = {
   groups: {
     category_id: number;
@@ -60,7 +60,7 @@ export type Candidate = {
   id: number;
   status: CandidateStatus;
   created_at: string;
-  play: "not_started" | "playing" | "finished";
+  play: "not_started" | "finished";
 };
 export type CandidateDetail = {
   id: number;
@@ -86,9 +86,9 @@ export type ScheduledGame = {
 export type Schedule = { today: string; games: ScheduledGame[] };
 // A game to review, or why none could be made
 export type NextGame = { candidate_id: number | null; problem: string | null };
-export type Suggestions = Record<"almost_usable" | "isolated", { id: number; name: string }[]>;
+type Suggestions = Record<"almost_usable" | "isolated", { id: number; name: string }[]>;
 type Created = { id: number };
-export type ListParams = { search?: string; only?: string; offset?: number };
+type ListParams = { search?: string; only?: string; offset?: number };
 
 export const DIFFICULTIES = ["Easy", "Medium", "Hard", "Very hard"];
 export const MAX_WORD_LENGTH = 50;

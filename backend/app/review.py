@@ -7,21 +7,21 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session as DbSession
 
 from generator.generate import evaluate, to_json
-from generator.graph import GROUP_SIZE, Graph
+from generator.graph import Graph
 from generator.history import History
 from generator.solver import solutions
 
 from .auth import Contributor, require_role
-from .daily import MAX_GUESSES, Group, colored_groups
+from .daily import BoardWord, Group, Guesses, colored_groups
 from .games import load_graph, load_history, next_free_date, today, word_ids
 from .models import Candidate, GameEntry, Link, PublishedGame, Review, ReviewPlay, User
-from .play import MAX_MISTAKES, guess_problem, progress, shuffled
+from .play import MAX_MISTAKES, play_problem, progress, shuffled
 from .studio import Id, LongText, lock_graph
 from .topics import Db
 
@@ -38,17 +38,12 @@ class CandidateItem(BaseModel):
     id: int
     status: str
     created_at: datetime
-    play: Literal["not_started", "playing", "finished"]  # by the current user
+    play: Literal["not_started", "finished"]  # by the current user; only finished plays are kept
 
 
 class CandidatePage(BaseModel):
     total: int
     items: list[CandidateItem]
-
-
-class BoardWord(BaseModel):
-    word_id: int
-    text: str
 
 
 class PlayOut(BaseModel):
@@ -80,9 +75,7 @@ class CandidateDetail(BaseModel):
 
 
 class PlayIn(BaseModel):
-    guesses: list[Annotated[list[Id], Field(min_length=GROUP_SIZE, max_length=GROUP_SIZE)]] = Field(
-        max_length=MAX_GUESSES
-    )
+    guesses: Guesses
     gave_up: bool = False
 
 
@@ -245,9 +238,7 @@ def list_candidates(
     )
 
     def play_state(candidate: Candidate, play: ReviewPlay | None) -> str:
-        if play is None:
-            return "not_started"
-        return "finished" if is_finished(candidate, play) else "playing"
+        return "finished" if is_finished(candidate, play) else "not_started"
 
     return CandidatePage(
         total=db.scalar(select(func.count()).select_from(Candidate).where(where)),
@@ -271,11 +262,8 @@ def record_play(candidate_id: Id, body: PlayIn, db: Db, user: Contributor) -> Ca
     """Records the reviewer's finished play, as the browser checked it. The first
     result stands."""
     candidate = get_candidate(db, candidate_id)
-    for i, guess in enumerate(body.guesses):
-        if problem := guess_problem(candidate.game, body.guesses[:i], guess):
-            raise HTTPException(422, problem)
-    if not body.gave_up and not progress(candidate.game, body.guesses).finished:
-        raise HTTPException(422, "Finish the game before recording it.")
+    if problem := play_problem(candidate.game, body.guesses, body.gave_up):
+        raise HTTPException(422, problem)
     play = lock_play(db, candidate, user)
     if not is_finished(candidate, play):
         play.guesses = [sorted(g) for g in body.guesses]

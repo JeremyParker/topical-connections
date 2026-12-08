@@ -16,12 +16,15 @@ from generator.graph import GROUP_SIZE
 from .auth import AppSettings, OptionalUser, remember_player
 from .games import today
 from .models import Contribution, Play, PublishedGame, Review, User
-from .play import MAX_MISTAKES, guess_problem, progress, shuffled
+from .play import MAX_GUESSES, MAX_MISTAKES, play_problem, progress, shuffled
 from .studio import Id
 from .topics import CurrentTopic, Db
 
-# Long enough for a won game with every mistake but the last, or a lost one.
-MAX_GUESSES = GROUP_SIZE + MAX_MISTAKES - 1
+# A finished game's guesses, as players and reviewers send them
+Guesses = Annotated[
+    list[Annotated[list[Id], Field(min_length=GROUP_SIZE, max_length=GROUP_SIZE)]],
+    Field(max_length=MAX_GUESSES),
+]
 NO_GAME_CACHE = 60  # seconds, so a game scheduled for today soon appears
 # The CDN keeps one copy of today's game for everyone, whatever origin asked
 # first (or none), so it must be readable from anywhere. It's fetched without
@@ -60,9 +63,7 @@ class DailyGame(BaseModel):
 
 class PlayIn(BaseModel):
     game_id: Id
-    guesses: list[Annotated[list[Id], Field(min_length=GROUP_SIZE, max_length=GROUP_SIZE)]] = Field(
-        max_length=MAX_GUESSES
-    )
+    guesses: Guesses
 
 
 class PlayOut(BaseModel):
@@ -207,12 +208,9 @@ def record_play(
     game = db.get(PublishedGame, body.game_id)
     if game is None or game.serve_date is None or game.serve_date > today():
         raise HTTPException(404, "That game doesn't exist.")
-    for i, guess in enumerate(body.guesses):
-        if problem := guess_problem(game.snapshot, body.guesses[:i], guess):
-            raise HTTPException(422, problem)
+    if problem := play_problem(game.snapshot, body.guesses):
+        raise HTTPException(422, problem)
     state = progress(game.snapshot, body.guesses)
-    if not state.finished:
-        raise HTTPException(422, "Finish the game before recording it.")
 
     user = remember_player(request, response, topic, db, settings, user)
     db.execute(

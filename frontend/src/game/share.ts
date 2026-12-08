@@ -1,7 +1,7 @@
 import type { DailyGame } from "../api";
 
 // Easiest first, matching the group colors.
-export const SQUARES = ["🟩", "🟦", "🟧", "🟥"];
+const SQUARES = ["🟩", "🟦", "🟧", "🟥"];
 
 export function shareText(siteName: string, game: DailyGame, guesses: number[][]): string {
   const color = new Map(game.groups.flatMap((g) => g.word_ids.map((w) => [w, g.color])));

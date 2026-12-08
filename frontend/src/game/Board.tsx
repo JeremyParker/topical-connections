@@ -11,11 +11,10 @@ type Word = { word_id: number; text: string };
 type BoardProps = {
   words: Word[];
   selected: number[];
-  disabled?: boolean;
   onToggle: (word: number) => void;
 };
 
-export function Board({ words, selected, disabled, onToggle }: BoardProps) {
+export function Board({ words, selected, onToggle }: BoardProps) {
   return (
     <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
       {words.map((w) => {
@@ -24,7 +23,6 @@ export function Board({ words, selected, disabled, onToggle }: BoardProps) {
           <button
             key={w.word_id}
             aria-pressed={isSelected}
-            disabled={disabled}
             onClick={() => onToggle(w.word_id)}
             className={`min-h-16 rounded-md px-1 text-xs font-bold wrap-anywhere uppercase motion-safe:transition-colors sm:min-h-20 sm:text-base ${
               isSelected

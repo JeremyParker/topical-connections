@@ -7,6 +7,8 @@ from typing import Any
 from generator.graph import GROUP_SIZE
 
 MAX_MISTAKES = 4
+# Long enough for a won game with every mistake but the last, or a lost one.
+MAX_GUESSES = GROUP_SIZE + MAX_MISTAKES - 1
 
 
 @dataclass(frozen=True)
@@ -37,10 +39,6 @@ def progress(game: dict[str, Any], guesses: list[list[int]]) -> Progress:
     return Progress(solved, len(guesses) - len(solved), len(groups))
 
 
-def is_one_away(game: dict[str, Any], guess: list[int]) -> bool:
-    return any(len(words & set(guess)) == len(words) - 1 for words in group_words(game))
-
-
 def guess_problem(game: dict[str, Any], guesses: list[list[int]], guess: list[int]) -> str | None:
     """Why a guess can't follow the earlier ones, if it can't."""
     if len(set(guess)) != GROUP_SIZE or not set().union(*group_words(game)).issuperset(guess):
@@ -52,6 +50,18 @@ def guess_problem(game: dict[str, Any], guesses: list[list[int]], guess: list[in
     found = {w for g in guesses if progress(game, [g]).solved for w in g}
     if found.intersection(guess):
         return "Some of those words are already in a group."
+    return None
+
+
+def play_problem(
+    game: dict[str, Any], guesses: list[list[int]], gave_up: bool = False
+) -> str | None:
+    """Why a finished game, checked in the browser, can't be recorded, if it can't."""
+    for i, guess in enumerate(guesses):
+        if problem := guess_problem(game, guesses[:i], guess):
+            return problem
+    if not gave_up and not progress(game, guesses).finished:
+        return "Finish the game before recording it."
     return None
 
 

@@ -141,7 +141,6 @@ Each topic's database contains:
   candidates       Generated games, each waiting for one reviewer
   review_plays     Each reviewer's guesses at a candidate
   reviews          Contributor verdicts and feedback
-  jobs             Unused since games are made one at a time
   published_games  Unique serve date (empty while unscheduled), snapshot
   game_entries     game_id, link_id, word_id, category_id
   plays            One per user per game
