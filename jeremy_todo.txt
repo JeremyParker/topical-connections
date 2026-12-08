@@ -1,3 +1,6 @@
+Simplify the game auditioning flow. Any approved game goes in the next available
+schedule slot automatically.
+
 reduce font size when the word is too long in the game.
 
 reuse the game board from the player experience in the contributor experience.
@@ -17,3 +20,9 @@ Future feature ideas:
   - Archivist (has the original pressing of blue note #1)
   - Theorist (can tell you what a Fm9/7 is)
   - Scene-ster (knows who the manager of The Cure was)
+
+Once we actually have some contributors
+- change the scheduled games so they're just a queue
+- one approval adds the game to the queue
+- one rejection removes the game from the queue
+- we can serve queued games to new contributors until they have 3 approvals

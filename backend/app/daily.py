@@ -40,6 +40,7 @@ class Group(BaseModel):
     name: str
     color: int  # 0 to 3, easiest first; always different within a game
     word_ids: list[int]
+    examples: list[str | None]  # an example sentence for each word, if it has one
 
 
 class Credits(BaseModel):
@@ -82,6 +83,7 @@ def colored_groups(game: dict[str, Any]) -> list[Group]:
             name=groups[i]["name"],
             color=rank,
             word_ids=[w["word_id"] for w in groups[i]["words"]],
+            examples=[w.get("example_sentence") for w in groups[i]["words"]],
         )
         for rank, i in enumerate(order)
     ]

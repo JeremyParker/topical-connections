@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 
 export const inputClass =
   "min-h-10.5 w-full min-w-0 rounded-md border border-stone-400 bg-white px-3 py-2 dark:border-stone-600 dark:bg-stone-900";
@@ -114,3 +114,40 @@ export const XIcon = () => (
     <path d="M6 6l12 12M18 6L6 18" />
   </Icon>
 );
+
+type ModalProps = { label: string; onClose: () => void; children: ReactNode };
+
+/** A dialog over the page. The ✕ button, Escape, or a tap outside closes it. */
+export function Modal({ label, onClose, children }: ModalProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={label}
+      onCancel={(e) => {
+        e.preventDefault(); // so React, not the browser, closes it
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === dialog.current) onClose(); // the backdrop
+      }}
+      className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-lg bg-white p-0 text-stone-950 shadow-xl backdrop:bg-black/50 dark:bg-stone-900 dark:text-stone-100"
+    >
+      <div className="flex items-start gap-2 py-3 pr-2 pl-4">
+        <div className="grid min-w-0 grow gap-3 py-2">{children}</div>
+        <Button
+          aria-label="Close"
+          className="flex size-10.5 shrink-0 items-center justify-center border-transparent p-0"
+          onClick={onClose}
+        >
+          <XIcon />
+        </Button>
+      </div>
+    </dialog>
+  );
+}

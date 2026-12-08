@@ -7,7 +7,7 @@ from sqlalchemy import func, select, update
 from app import auth
 from app.daily import colored_groups
 from app.games import today
-from app.models import Contribution, Play, PublishedGame, Session, User
+from app.models import Contribution, Link, Play, PublishedGame, Session, User
 
 from .test_auth import EMAIL, sign_in
 from .test_games import filled  # noqa: F401
@@ -67,6 +67,26 @@ def test_todays_game(player, served):
     assert 0 < int(cache.split("=")[1]) <= 86400
     assert "set-cookie" not in response.headers
     assert response.headers["access-control-allow-origin"] == "*"
+    assert all(g["examples"] == [None] * 4 for g in body["groups"])
+
+
+def test_example_sentences_are_kept_as_approved(player, filled, music_db):  # noqa: F811
+    music_db.execute(update(Link).where(Link.id % 2 == 0).values(example_sentence="As approved."))
+    music_db.commit()
+    [game_id] = approve(filled, music_db, 1)
+    assert set_date(filled, game_id, today()).is_success
+    music_db.execute(update(Link).values(example_sentence="Changed later."))
+    music_db.commit()
+
+    snapshot = music_db.get_one(PublishedGame, game_id).snapshot
+    expected = {
+        w["word_id"]: "As approved." if w["link_id"] % 2 == 0 else None
+        for g in snapshot["groups"]
+        for w in g["words"]
+    }
+    served = ok(player.get("/games/today"))["groups"]
+    pairs = (zip(g["word_ids"], g["examples"], strict=True) for g in served)
+    assert {word: example for group in pairs for word, example in group} == expected
 
 
 def test_no_game_today(player, served, music_db):
