@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Topic } from "../api";
-import { Board } from "../game/Board";
+import { GroupBars, PlayArea, usePlay } from "../game/Playing";
+import { isOneAway, progress } from "../game/rules";
 import {
   Alert,
   Button,
@@ -16,11 +17,10 @@ import {
 import AddMeaning from "./AddMeaning";
 import Answers from "./Answers";
 import { type CandidateDetail, studio } from "./api";
-import { DifficultyBadge } from "./CategoryForm";
 import { useAction, useLoad } from "./hooks";
 import NextGame from "./NextGame";
 
-const RESULTS = { correct: "correct", one_away: "one away", wrong: "wrong" };
+type Played = NonNullable<CandidateDetail["play"]>;
 
 export default function ReviewPage({ id, topic }: { id: number; topic: Topic }) {
   const { data, error, reload } = useLoad(() => studio.candidate(id), [id]);
@@ -45,9 +45,10 @@ export default function ReviewPage({ id, topic }: { id: number; topic: Topic }) 
         )}
       </div>
       {(failed || error) && <Alert>{failed || error}</Alert>}
-      {data.answers ? (
+      {data.answers && data.play ? (
         <Finished
           data={data}
+          played={data.play}
           answers={data.answers}
           topic={topic}
           busy={busy}
@@ -55,7 +56,7 @@ export default function ReviewPage({ id, topic }: { id: number; topic: Topic }) 
           reload={reload}
         />
       ) : (
-        <Play data={data} busy={busy} act={act} />
+        <Play data={data} onRecorded={reload} />
       )}
       <p>
         <Link to="/studio/games" className={linkClass}>
@@ -68,81 +69,59 @@ export default function ReviewPage({ id, topic }: { id: number; topic: Topic }) 
 
 type Act = (action: () => Promise<unknown>) => Promise<void>;
 
-function Play({ data, busy, act }: { data: CandidateDetail; busy: boolean; act: Act }) {
-  const [selected, setSelected] = useState<number[]>([]);
-  const solved = new Set(data.solved.flatMap((g) => g.words.map((w) => w.word_id)));
-  const last = data.guesses.at(-1);
+/** Plays the game as players do, then records the result, which shows the answers. */
+function Play({ data, onRecorded }: { data: CandidateDetail; onRecorded: () => Promise<unknown> }) {
+  const play = usePlay(data, "review");
+  const { state, dispatch, now } = play;
+  const { busy, error, run } = useAction();
 
-  function toggle(id: number) {
-    setSelected((old) =>
-      old.includes(id) ? old.filter((x) => x !== id) : old.length < 4 ? [...old, id] : old,
-    );
-  }
-
-  function submit() {
-    void act(async () => {
-      const after = await studio.guess(data.id, selected);
-      if (after.guesses.at(-1)?.result === "correct") setSelected([]);
+  function record() {
+    void run(async () => {
+      await studio.recordReview(data.id, state.guesses, state.gaveUp);
+      await onRecorded();
     });
   }
 
-  function giveUp() {
-    if (window.confirm("Give up and see the answers?")) void act(() => studio.giveUp(data.id));
-  }
+  // Records as soon as it's over. Sending it twice is harmless: the first result stands.
+  useEffect(() => {
+    if (now.finished) record();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now.finished]);
 
+  if (now.finished) {
+    return (
+      <div className="grid justify-items-start gap-2">
+        <p role="status">{busy ? "Saving your result…" : ""}</p>
+        {error && (
+          <>
+            <Alert>{error}</Alert>
+            <Button onClick={record}>Try again</Button>
+          </>
+        )}
+      </div>
+    );
+  }
   return (
-    <div className="grid max-w-2xl gap-4">
+    <div className="grid max-w-xl gap-4">
       <p>Find the four groups of four. Once you finish, you can approve or reject the game.</p>
-      {data.solved.map((group) => (
-        <Group key={group.category_id} group={group} />
-      ))}
-      <Board
-        words={data.board.filter((w) => !solved.has(w.word_id))}
-        selected={selected}
-        disabled={busy}
-        onToggle={toggle}
-      />
-      <p role="status" className="min-h-6">
-        {last && <GuessText guess={last} />}
-      </p>
-      <p>Mistakes left: {data.max_mistakes - data.mistakes}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="primary" disabled={busy || selected.length !== 4} onClick={submit}>
-          Submit
-        </Button>
-        <Button disabled={busy || selected.length === 0} onClick={() => setSelected([])}>
-          Deselect all
-        </Button>
-        <Button disabled={busy} onClick={giveUp}>
+      <PlayArea game={data} play={play}>
+        <Button
+          onClick={() => {
+            if (window.confirm("Give up and see the answers?")) dispatch({ type: "give_up" });
+          }}
+        >
           Give up
         </Button>
-      </div>
+      </PlayArea>
     </div>
   );
 }
 
-function Group({ group }: { group: CandidateDetail["solved"][number] }) {
-  return (
-    <Card className="grid gap-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <strong className="min-w-0 wrap-anywhere uppercase">{group.name}</strong>
-        <DifficultyBadge difficulty={group.difficulty} />
-      </div>
-      <span className="uppercase">{group.words.map((w) => w.text).join(", ")}</span>
-    </Card>
-  );
-}
-
-function GuessText({ guess }: { guess: CandidateDetail["guesses"][number] }) {
-  return (
-    <>
-      <span className="uppercase">{guess.words.join(", ")}</span>: {RESULTS[guess.result]}
-    </>
-  );
-}
+const RESULTS = { correct: "correct", one_away: "one away", wrong: "wrong" };
 
 type FinishedProps = {
   data: CandidateDetail;
+  played: Played;
   answers: NonNullable<CandidateDetail["answers"]>;
   topic: Topic;
   busy: boolean;
@@ -150,29 +129,36 @@ type FinishedProps = {
   reload: () => Promise<unknown>;
 };
 
-function Finished({ data, answers, topic, busy, act, reload }: FinishedProps) {
+function Finished({ data, played, answers, topic, busy, act, reload }: FinishedProps) {
   const [feedback, setFeedback] = useState("");
   const { problems, reviews } = answers;
   const decide = (verdict: "approve" | "reject") =>
     void act(() => studio.review(data.id, verdict, feedback));
+  const groups = data.groups.map((g) => g.word_ids);
+  const result = progress(groups, played.guesses, data.max_mistakes);
+  const text = new Map(data.board.map((w) => [w.word_id, w.text]));
+  const verdictOf = (guess: number[]) =>
+    progress(groups, [guess], data.max_mistakes).solved.length > 0
+      ? RESULTS.correct
+      : isOneAway(groups, guess)
+        ? RESULTS.one_away
+        : RESULTS.wrong;
 
   return (
     <>
       <p>
-        {data.won ? "You solved it" : "You didn’t solve it"}, with {data.mistakes}{" "}
-        {data.mistakes === 1 ? "mistake" : "mistakes"}. Score: {Math.round(answers.score)} of 100.
+        {result.won ? "You solved it" : played.gave_up ? "You gave up" : "You didn’t solve it"},
+        with {result.mistakes} {result.mistakes === 1 ? "mistake" : "mistakes"}. Score:{" "}
+        {Math.round(answers.score)} of 100.
       </p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {answers.game.groups.map((group) => (
-          <Group key={group.category_id} group={group} />
-        ))}
-      </div>
-      {data.guesses.length > 0 && (
+      <GroupBars game={data} solved={result.solved} allExamples />
+      {played.guesses.length > 0 && (
         <Disclosure label="Your guesses">
           <ul className="list-disc space-y-1 pl-5">
-            {data.guesses.map((guess) => (
-              <li key={guess.words.join()}>
-                <GuessText guess={guess} />
+            {played.guesses.map((guess) => (
+              <li key={guess.join()}>
+                <span className="uppercase">{guess.map((w) => text.get(w)).join(", ")}</span>:{" "}
+                {verdictOf(guess)}
               </li>
             ))}
           </ul>

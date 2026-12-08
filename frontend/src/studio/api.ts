@@ -1,4 +1,4 @@
-import { call } from "../api";
+import { call, type DailyGame } from "../api";
 
 export type CategoryRef = { id: number; name: string; is_topical: boolean };
 export type Word = { id: number; text: string; is_topical: boolean; categories: CategoryRef[] };
@@ -65,12 +65,10 @@ export type Candidate = {
 export type CandidateDetail = {
   id: number;
   status: CandidateStatus;
-  board: { word_id: number; text: string }[];
-  solved: Game["groups"];
-  guesses: { words: string[]; result: "correct" | "one_away" | "wrong" }[];
-  mistakes: number;
+  board: DailyGame["board"];
+  groups: DailyGame["groups"]; // with the answers, as for players: the browser checks guesses
   max_mistakes: number;
-  won: boolean;
+  play: { guesses: number[][]; gave_up: boolean } | null; // the reviewer's, once finished
   answers: {
     game: Game;
     score: number;
@@ -134,9 +132,8 @@ export const studio = {
   candidates: (status: CandidateStatus, offset: number) =>
     call<Page<Candidate>>("GET", `/studio/candidates?status=${status}&offset=${offset}`),
   candidate: (id: number) => call<CandidateDetail>("GET", `/studio/candidates/${id}`),
-  guess: (id: number, word_ids: number[]) =>
-    call<CandidateDetail>("POST", `/studio/candidates/${id}/guesses`, { word_ids }),
-  giveUp: (id: number) => call<CandidateDetail>("POST", `/studio/candidates/${id}/give-up`),
+  recordReview: (id: number, guesses: number[][], gave_up: boolean) =>
+    call<CandidateDetail>("POST", `/studio/candidates/${id}/play`, { guesses, gave_up }),
   review: (id: number, verdict: "approve" | "reject", feedback: string) =>
     call<CandidateDetail>("POST", `/studio/candidates/${id}/review`, { verdict, feedback }),
   reopen: (id: number) => call<CandidateDetail>("POST", `/studio/candidates/${id}/reopen`),

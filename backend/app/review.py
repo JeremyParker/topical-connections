@@ -1,5 +1,6 @@
-"""Reviewing candidates. Reviewers play each one blind, so its answers and score
-aren't sent until they've finished playing."""
+"""Reviewing candidates. Reviewers play each one as players do: the browser checks
+guesses, and the finished play is recorded and rechecked here. The score and
+other reviews are only sent once it's recorded."""
 
 from copy import deepcopy
 from datetime import datetime
@@ -17,9 +18,10 @@ from generator.history import History
 from generator.solver import solutions
 
 from .auth import Contributor, require_role
+from .daily import MAX_GUESSES, Group, colored_groups
 from .games import load_graph, load_history, next_free_date, today, word_ids
 from .models import Candidate, GameEntry, Link, PublishedGame, Review, ReviewPlay, User
-from .play import MAX_MISTAKES, guess_problem, is_one_away, progress, shuffled
+from .play import MAX_MISTAKES, guess_problem, progress, shuffled
 from .studio import Id, LongText, lock_graph
 from .topics import Db
 
@@ -49,9 +51,9 @@ class BoardWord(BaseModel):
     text: str
 
 
-class GuessOut(BaseModel):
-    words: list[str]
-    result: Literal["correct", "one_away", "wrong"]
+class PlayOut(BaseModel):
+    guesses: list[list[int]]
+    gave_up: bool
 
 
 class ReviewOut(BaseModel):
@@ -71,16 +73,17 @@ class CandidateDetail(BaseModel):
     id: int
     status: str
     board: list[BoardWord]
-    solved: list[dict[str, Any]]  # the groups found so far
-    guesses: list[GuessOut]
-    mistakes: int
+    groups: list[Group]  # as the public game sends them, so the browser checks guesses
     max_mistakes: int
-    won: bool
+    play: PlayOut | None  # the reviewer's, once finished
     answers: Answers | None  # only once finished
 
 
-class GuessIn(BaseModel):
-    word_ids: list[Id] = Field(min_length=GROUP_SIZE, max_length=GROUP_SIZE)
+class PlayIn(BaseModel):
+    guesses: list[Annotated[list[Id], Field(min_length=GROUP_SIZE, max_length=GROUP_SIZE)]] = Field(
+        max_length=MAX_GUESSES
+    )
+    gave_up: bool = False
 
 
 class ReviewIn(BaseModel):
@@ -179,17 +182,9 @@ def names(game: dict[str, Any]) -> set[tuple[int, str, str]]:
 
 def detail(db: DbSession, candidate: Candidate, play: ReviewPlay | None) -> CandidateDetail:
     game = candidate.game
-    guesses = play.guesses if play else []
-    state = progress(game, guesses)
-    texts = {w["word_id"]: w["text"] for w in board(candidate)}
-
-    def result(guess: list[int]) -> str:
-        if progress(game, [guess]).solved:
-            return "correct"
-        return "one_away" if is_one_away(game, guess) else "wrong"
-
+    finished = is_finished(candidate, play)
     answers = None
-    if is_finished(candidate, play):
+    if finished:
         problems = []
         if candidate.status == "pending":
             problems, _ = recheck(load_graph(db), game)
@@ -216,11 +211,10 @@ def detail(db: DbSession, candidate: Candidate, play: ReviewPlay | None) -> Cand
         id=candidate.id,
         status=candidate.status,
         board=[BoardWord(word_id=w["word_id"], text=w["text"]) for w in board(candidate)],
-        solved=[game["groups"][i] for i in state.solved],
-        guesses=[GuessOut(words=[texts[w] for w in g], result=result(g)) for g in guesses],
-        mistakes=state.mistakes,
+        # With the sentences as they are now, which approving would keep
+        groups=colored_groups(with_examples(db, game)),
         max_mistakes=MAX_MISTAKES,
-        won=state.won,
+        play=PlayOut(guesses=play.guesses, gave_up=play.gave_up) if finished and play else None,
         answers=answers,
     )
 
@@ -272,28 +266,20 @@ def get_candidate_detail(candidate_id: Id, db: Db, user: Contributor) -> Candida
     return detail(db, candidate, get_play(db, candidate, user))
 
 
-@router.post("/{candidate_id}/guesses")
-def guess(candidate_id: Id, body: GuessIn, db: Db, user: Contributor) -> CandidateDetail:
+@router.post("/{candidate_id}/play")
+def record_play(candidate_id: Id, body: PlayIn, db: Db, user: Contributor) -> CandidateDetail:
+    """Records the reviewer's finished play, as the browser checked it. The first
+    result stands."""
     candidate = get_candidate(db, candidate_id)
-    words = sorted(set(body.word_ids))
-    if len(words) != GROUP_SIZE or not word_ids(candidate.game).issuperset(words):
-        raise HTTPException(422, "Guess four different words from the board.")
-    play = lock_play(db, candidate, user)
-    if play.gave_up:
-        raise HTTPException(409, "You've already finished this game.")
-    if problem := guess_problem(candidate.game, play.guesses, words):
-        raise HTTPException(409, problem)
-    play.guesses = [*play.guesses, words]
-    db.commit()
-    return detail(db, candidate, play)
-
-
-@router.post("/{candidate_id}/give-up")
-def give_up(candidate_id: Id, db: Db, user: Contributor) -> CandidateDetail:
-    candidate = get_candidate(db, candidate_id)
+    for i, guess in enumerate(body.guesses):
+        if problem := guess_problem(candidate.game, body.guesses[:i], guess):
+            raise HTTPException(422, problem)
+    if not body.gave_up and not progress(candidate.game, body.guesses).finished:
+        raise HTTPException(422, "Finish the game before recording it.")
     play = lock_play(db, candidate, user)
     if not is_finished(candidate, play):
-        play.gave_up = True
+        play.guesses = [sorted(g) for g in body.guesses]
+        play.gave_up = body.gave_up
     db.commit()
     return detail(db, candidate, play)
 
