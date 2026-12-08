@@ -31,7 +31,7 @@ class History:
         for use in uses:
             gap = 0 if use.served is None else abs((on - use.served).days)
             key = (use.word_id, use.category_id)
-            self._link_gap[key] = min(self._link_gap[key], gap) 
+            self._link_gap[key] = min(self._link_gap[key], gap)
             self._category_gap[use.category_id] = min(self._category_gap[use.category_id], gap)
 
     def is_blocked(self, word_id: int, category_id: int) -> bool:
