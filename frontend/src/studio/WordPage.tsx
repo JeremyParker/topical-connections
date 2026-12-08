@@ -1,47 +1,50 @@
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Topic } from "../api";
-import { Alert, Button, Card, Chip, Disclosure, Field, inputClass, linkClass } from "../ui";
+import { Alert, Button, Chip, Disclosure, Field, inputClass, linkClass } from "../ui";
 import AddMeaning from "./AddMeaning";
 import { MAX_WORD_LENGTH, studio, type WordDetail } from "./api";
 import { useAction, useLoad } from "./hooks";
-import LinkEditor, { linkRowClass } from "./LinkEditor";
+import LinkList from "./LinkList";
 
 export default function WordPage({ id, topic }: { id: number; topic: Topic }) {
   const { data, error, reload } = useLoad(() => studio.word(id), [id]);
+  const [added, setAdded] = useState<{ linkId: number } | null>(null);
   if (!data) return error ? <Alert>{error}</Alert> : <p>Loading…</p>;
   return (
     <>
       <h1 className="uppercase">{data.text}</h1>
       {error && <Alert>{error}</Alert>}
       <p>{data.is_topical ? "Topical" : "Not topical"}, based on its categories.</p>
-      {data.categories.length > 0 && (
-        <Card className="py-1">
-          <ul>
-            {data.categories.map((c) => (
-              <li key={c.link_id} className={linkRowClass}>
-                <div className="flex min-w-0 flex-wrap items-center gap-2 py-2">
-                  <Link
-                    to={`/studio/categories/${c.category_id}`}
-                    className={`min-w-0 wrap-anywhere uppercase ${linkClass}`}
-                  >
-                    {c.name}
-                  </Link>
-                  {c.is_topical && <Chip>Topical</Chip>}
-                </div>
-                <LinkEditor
-                  linkId={c.link_id}
-                  name={c.name}
-                  fields={c}
-                  inherited={c.difficulty}
-                  onChange={reload}
-                />
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-      <AddMeaning word={data} topic={topic} onAdded={reload} />
+      <AddMeaning
+        word={data}
+        topic={topic}
+        onAdded={async (linkId) => {
+          await reload();
+          setAdded({ linkId });
+        }}
+      />
+      <LinkList
+        added={added}
+        onChange={reload}
+        rows={data.categories.map((c) => ({
+          linkId: c.link_id,
+          name: c.name,
+          fields: c,
+          inherited: c.difficulty,
+          title: (
+            <span className="flex flex-wrap items-center gap-2">
+              <Link
+                to={`/studio/categories/${c.category_id}`}
+                className={`min-w-0 wrap-anywhere uppercase ${linkClass}`}
+              >
+                {c.name}
+              </Link>
+              {c.is_topical && <Chip>Topical</Chip>}
+            </span>
+          ),
+        }))}
+      />
       <EditWord word={data} onSaved={reload} />
     </>
   );

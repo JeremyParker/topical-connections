@@ -8,13 +8,15 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
   const latest = useRef(0);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const reload = useCallback(async () => {
+  // Returns what was loaded, or undefined if it failed or a newer request started
+  const reload = useCallback(async (): Promise<T | undefined> => {
     const request = ++latest.current;
     try {
       const result = await load();
       if (request !== latest.current) return;
       setData(result);
       setError("");
+      return result;
     } catch (e) {
       if (request === latest.current) setError((e as Error).message);
     }

@@ -1,0 +1,236 @@
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Alert, Button, Card, CheckIcon, inputClass, mutedClass, PencilIcon, XIcon } from "../ui";
+import { DIFFICULTIES, type LinkFields, studio } from "./api";
+import { DifficultyBadge, DifficultySelect } from "./CategoryForm";
+
+export type LinkRow = {
+  linkId: number;
+  name: string; // what the row is about, for screen readers
+  title: ReactNode;
+  fields: LinkFields;
+  inherited: number; // the category's difficulty
+};
+
+type Props = {
+  rows: LinkRow[];
+  added: { linkId: number } | null; // a new object for each add, even of the same link
+  onChange: () => Promise<unknown>;
+};
+
+const rowClass =
+  "grid items-start gap-2 border-t border-stone-300 py-3 first:border-t-0 dark:border-stone-700";
+
+/** Connections, read-only except for the one being edited. Edits are a draft
+ * until Done, and opening another row, or adding one, saves them first. The
+ * row just added goes at the top, open. */
+export default function LinkList({ rows, added, onChange }: Props) {
+  const [editing, setEditing] = useState<number | null>(null);
+  const [draft, setDraft] = useState<LinkFields | null>(null); // null: unchanged
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const rowEls = useRef(new Map<number, HTMLLIElement>());
+  const pencils = useRef(new Map<number, HTMLButtonElement>());
+  const focusNext = useRef<{ linkId: number; on: "pencil" | "field" } | null>(null);
+
+  const current = rows.find((r) => r.linkId === editing);
+  const values = draft ?? current?.fields;
+
+  function changes(): Partial<LinkFields> {
+    if (!current || !draft) return {};
+    const out: Partial<LinkFields> = {};
+    if (draft.difficulty_override !== current.fields.difficulty_override) {
+      out.difficulty_override = draft.difficulty_override;
+    }
+    const example = draft.example_sentence?.trim() || null;
+    if (example !== (current.fields.example_sentence ?? null)) out.example_sentence = example;
+    return out;
+  }
+
+  /** Saves the open row if it changed, and says whether it's safe to move on. */
+  async function saveOpen(): Promise<boolean> {
+    const fields = changes();
+    if (editing === null || Object.keys(fields).length === 0) return true;
+    setBusy(true);
+    setError("");
+    try {
+      await studio.updateLink(editing, fields);
+      await onChange();
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function open(linkId: number, focus: boolean) {
+    if (busy || linkId === editing || !(await saveOpen())) return;
+    setEditing(linkId);
+    setDraft(null);
+    setError("");
+    if (focus) focusNext.current = { linkId, on: "field" };
+  }
+
+  function close() {
+    if (editing !== null) focusNext.current = { linkId: editing, on: "pencil" };
+    setEditing(null);
+    setDraft(null);
+    setError("");
+  }
+
+  async function done() {
+    if (await saveOpen()) close();
+  }
+
+  async function remove() {
+    if (editing === null) return;
+    setBusy(true);
+    setError("");
+    try {
+      await studio.deleteLink(editing);
+      setEditing(null);
+      setDraft(null);
+      await onChange();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!added) return;
+    void open(added.linkId, false);
+    rowEls.current.get(added.linkId)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    // Only for a new add. open() uses this render's rows, which include it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [added]);
+
+  useEffect(() => {
+    const target = focusNext.current;
+    if (!target) return;
+    focusNext.current = null;
+    if (target.on === "pencil") pencils.current.get(target.linkId)?.focus();
+    else rowEls.current.get(target.linkId)?.querySelector("select")?.focus();
+  });
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    }
+  }
+
+  const first = added && rows.find((r) => r.linkId === added.linkId);
+  const ordered = first ? [first, ...rows.filter((r) => r !== first)] : rows;
+  if (ordered.length === 0) return null;
+
+  return (
+    <Card className="py-1">
+      <ul>
+        {ordered.map((row) => {
+          const isOpen = row.linkId === editing && values;
+          return (
+            <li
+              key={row.linkId}
+              ref={(el) => {
+                if (el) rowEls.current.set(row.linkId, el);
+                else rowEls.current.delete(row.linkId);
+              }}
+              className={`${rowClass} ${
+                row === first ? "-mx-4 bg-teal-50 px-4 dark:bg-teal-950/40" : ""
+              }`}
+            >
+              {isOpen ? (
+                <div className="grid gap-3" onKeyDown={onKeyDown}>
+                  <div className="min-w-0 wrap-anywhere">{row.title}</div>
+                  <div className="grid gap-2 sm:grid-cols-[12rem_1fr]">
+                    <DifficultySelect
+                      label={`Difficulty of ${row.name}`}
+                      value={values.difficulty_override}
+                      inherited={row.inherited}
+                      onChange={(value) => setDraft({ ...values, difficulty_override: value })}
+                    />
+                    <input
+                      className={inputClass}
+                      aria-label={`Example sentence for ${row.name}`}
+                      placeholder="Example sentence (optional)"
+                      maxLength={2000}
+                      value={values.example_sentence ?? ""}
+                      onChange={(e) => setDraft({ ...values, example_sentence: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          void done();
+                        }
+                      }}
+                    />
+                  </div>
+                  {error && <Alert>{error}</Alert>}
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="primary"
+                      className="flex items-center gap-1"
+                      disabled={busy}
+                      onClick={() => void done()}
+                    >
+                      <CheckIcon /> Done
+                    </Button>
+                    <Button className="flex items-center gap-1" disabled={busy} onClick={close}>
+                      <XIcon /> Cancel
+                    </Button>
+                    <Button
+                      variant="danger"
+                      className="ml-auto"
+                      disabled={busy}
+                      aria-label={`Remove ${row.name}`}
+                      onClick={() => void remove()}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-[1fr_auto] items-start gap-2">
+                  <div className="grid min-w-0 gap-1 wrap-anywhere">
+                    {row.title}
+                    <Difficulty fields={row.fields} inherited={row.inherited} />
+                    {row.fields.example_sentence && (
+                      <p className="line-clamp-2 italic">“{row.fields.example_sentence}”</p>
+                    )}
+                  </div>
+                  <Button
+                    ref={(el) => {
+                      if (el) pencils.current.set(row.linkId, el);
+                      else pencils.current.delete(row.linkId);
+                    }}
+                    className="flex size-10.5 items-center justify-center p-0"
+                    aria-label={`Edit ${row.name}`}
+                    disabled={busy}
+                    onClick={() => void open(row.linkId, true)}
+                  >
+                    <PencilIcon />
+                  </Button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {editing === null && error && <Alert>{error}</Alert>}
+    </Card>
+  );
+}
+
+function Difficulty({ fields, inherited }: { fields: LinkFields; inherited: number }) {
+  if (fields.difficulty_override === null) {
+    return <span className={mutedClass}>Category default ({DIFFICULTIES[inherited]})</span>;
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <DifficultyBadge difficulty={fields.difficulty_override} />
+      <span className={mutedClass}>overridden</span>
+    </span>
+  );
+}

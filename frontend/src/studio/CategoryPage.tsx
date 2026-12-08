@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Topic } from "../api";
-import { Alert, Button, Card, Chip, Disclosure, linkClass, mutedClass } from "../ui";
+import { Alert, Button, Chip, Disclosure, linkClass, mutedClass } from "../ui";
 import { MAX_WORD_LENGTH, studio, WORDS_PER_GROUP } from "./api";
 import CategoryForm, { DifficultyBadge } from "./CategoryForm";
 import Finder from "./Finder";
 import { useAction, useLoad } from "./hooks";
-import LinkEditor, { linkRowClass } from "./LinkEditor";
+import LinkList from "./LinkList";
 
 export default function CategoryPage({ id, topic }: { id: number; topic: Topic }) {
   const navigate = useNavigate();
   const { data, error, reload } = useLoad(() => studio.category(id), [id]);
   const [saved, setSaved] = useState(false);
+  const [added, setAdded] = useState<{ linkId: number } | null>(null);
   const remove = useAction();
 
   if (!data) return error ? <Alert>{error}</Alert> : <p>Loading…</p>;
@@ -28,9 +29,11 @@ export default function CategoryPage({ id, topic }: { id: number; topic: Topic }
   }
 
   async function addWord(text: string) {
-    const { result } = await studio.addWord(id, text);
+    const { id: wordId, result } = await studio.addWord(id, text);
     const shown = text.toUpperCase();
-    await reload();
+    const fresh = await reload();
+    const link = fresh?.words.find((w) => w.word_id === wordId);
+    if (link) setAdded({ linkId: link.link_id });
     return result === "already_there" ? `${shown} is already here.` : `Added ${shown}.`;
   }
 
@@ -64,31 +67,26 @@ export default function CategoryPage({ id, topic }: { id: number; topic: Topic }
         onPick={(w) => addWord(w.text)}
         onCreate={addWord}
       />
-      {data.words.length > 0 && (
-        <Card className="py-1">
-          <ul>
-            {data.words.map((w) => (
-              <li key={w.link_id} className={linkRowClass}>
-                <div className="min-w-0 py-2 wrap-anywhere">
-                  <Link to={`/studio/words/${w.word_id}`} className={`uppercase ${linkClass}`}>
-                    {w.text}
-                  </Link>
-                  <span className={`block ${mutedClass}`}>
-                    {w.meanings} {w.meanings === 1 ? "meaning" : "meanings"}
-                  </span>
-                </div>
-                <LinkEditor
-                  linkId={w.link_id}
-                  name={w.text}
-                  fields={w}
-                  inherited={data.difficulty}
-                  onChange={reload}
-                />
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+      <LinkList
+        added={added}
+        onChange={reload}
+        rows={data.words.map((w) => ({
+          linkId: w.link_id,
+          name: w.text,
+          fields: w,
+          inherited: data.difficulty,
+          title: (
+            <span>
+              <Link to={`/studio/words/${w.word_id}`} className={`uppercase ${linkClass}`}>
+                {w.text}
+              </Link>
+              <span className={`ml-2 ${mutedClass}`}>
+                {w.meanings} {w.meanings === 1 ? "meaning" : "meanings"}
+              </span>
+            </span>
+          ),
+        }))}
+      />
       <Disclosure label="Edit category">
         <CategoryForm
           topic={topic}

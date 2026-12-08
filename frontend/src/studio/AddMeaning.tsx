@@ -5,16 +5,16 @@ import { MAX_CATEGORY_LENGTH, studio, type WordDetail } from "./api";
 import CategoryForm from "./CategoryForm";
 import Finder from "./Finder";
 
-type Props = { word: WordDetail; topic: Topic; onAdded: () => Promise<unknown> };
+type Props = { word: WordDetail; topic: Topic; onAdded: (linkId: number) => Promise<unknown> };
 
 export default function AddMeaning({ word, topic, onAdded }: Props) {
   const [creating, setCreating] = useState<string | null>(null);
   const [message, setMessage] = useState("");
 
   async function add(categoryId: number, name: string) {
-    await studio.createLink(word.id, categoryId);
+    const { id } = await studio.createLink(word.id, categoryId);
     setCreating(null);
-    await onAdded();
+    await onAdded(id);
     return `Added to ${name.toUpperCase()}.`;
   }
 
