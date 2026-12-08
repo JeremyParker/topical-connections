@@ -15,7 +15,6 @@ from .models import Category, Contribution, Link, User, Word
 from .topics import Db
 
 PAGE_SIZE = 50
-MAX_BULK_WORDS = 200
 WORD_MAX = 50
 WORDS_PER_GROUP = 4
 GRAPH_LOCK = 4444
@@ -90,15 +89,10 @@ class LinkIn(BaseModel):
     category_id: Id
 
 
-class BulkWordsIn(BaseModel):
-    texts: list[str] = Field(min_length=1, max_length=MAX_BULK_WORDS)
-
-
-class BulkWordsOut(BaseModel):
-    created: list[str]  # new words, now in the category
-    linked: list[str]  # existing words, now in the category
-    already_there: list[str]
-    invalid: list[str]
+class AddedWordOut(BaseModel):
+    id: int  # the word's
+    # created: a new word, now in the category. linked: an existing word, now in it.
+    result: Literal["created", "linked", "already_there"]
 
 
 class IdOut(BaseModel):
@@ -562,36 +556,15 @@ def delete_category(category_id: Id, db: Db, user: Contributor) -> None:
 
 
 @router.post("/categories/{category_id}/words")
-def add_words(category_id: Id, body: BulkWordsIn, db: Db, user: Contributor) -> BulkWordsOut:
-    """Adds many words to a category, creating those that don't exist yet."""
+def add_word(category_id: Id, body: WordIn, db: Db, user: Contributor) -> AddedWordOut:
+    """Adds a word to a category, creating the word if it doesn't exist yet."""
     lock_graph(db)
     category = get_live(db, Category, category_id)
-    result = BulkWordsOut(created=[], linked=[], already_there=[], invalid=[])
-    done: set[int] = set()
-    for raw in body.texts:
-        try:
-            value = clean(raw)
-        except ValueError:
-            result.invalid.append(raw[:100])
-            continue
-        if not value:
-            continue
-        if len(value) > WORD_MAX:
-            result.invalid.append(value[:100])
-            continue
-        word, is_new = get_or_create_word(db, user, value)
-        if word.id in done:
-            continue
-        done.add(word.id)
-        _, link_is_new = get_or_create_link(db, user, word.id, category.id)
-        if is_new:
-            result.created.append(word.text)
-        elif link_is_new:
-            result.linked.append(word.text)
-        else:
-            result.already_there.append(word.text)
+    word, is_new = get_or_create_word(db, user, body.text)
+    _, link_is_new = get_or_create_link(db, user, word.id, category.id)
     db.commit()
-    return result
+    result = "created" if is_new else "linked" if link_is_new else "already_there"
+    return AddedWordOut(id=word.id, result=result)
 
 
 # --- links ---

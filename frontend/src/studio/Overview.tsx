@@ -27,7 +27,7 @@ export default function Overview() {
         </li>
       </ul>
       <Suggested
-        title="One word short of being usable"
+        title="Categories that only need one more word"
         categories={suggestions?.almost_usable ?? []}
       />
       <Suggested
@@ -40,7 +40,7 @@ export default function Overview() {
           <Link className={linkClass} to="/studio/categories">
             create a category
           </Link>{" "}
-          and paste in some words.
+          and add some words to it.
         </p>
       )}
     </>

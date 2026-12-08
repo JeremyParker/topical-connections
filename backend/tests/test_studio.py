@@ -32,8 +32,12 @@ def add_category(client, name="instruments", is_topical=True, difficulty=0, **ex
     return ok(client.post(f"{API}/categories", json=body))["id"]
 
 
+def add_word(client, category_id, text):
+    return ok(client.post(f"{API}/categories/{category_id}/words", json={"text": text}))
+
+
 def add_words(client, category_id, *texts):
-    return ok(client.post(f"{API}/categories/{category_id}/words", json={"texts": texts}))
+    return [add_word(client, category_id, text) for text in texts]
 
 
 def words_in(client, category_id):
@@ -102,16 +106,14 @@ def test_empty_database(studio):
     assert ok(studio.get(f"{API}/categories")) == {"total": 0, "items": []}
 
 
-def test_bulk_add_reports_what_happened(studio):
+def test_adding_a_word_reports_what_happened(studio):
     instruments, fish = add_category(studio), add_category(studio, "fish", False)
-    assert add_words(studio, instruments, "Bass", " French   horn ", "", "bass", "x" * 51) == {
-        "created": ["bass", "french horn"],
-        "linked": [],
-        "already_there": [],
-        "invalid": ["x" * 51],
-    }
-    assert add_words(studio, fish, "BASS", "sole")["linked"] == ["bass"]
-    assert add_words(studio, fish, "bass")["already_there"] == ["bass"]
+    bass = add_word(studio, instruments, "Bass")
+    assert bass["result"] == "created"
+    assert add_word(studio, instruments, " French   horn ")["result"] == "created"
+    assert add_word(studio, fish, "BASS") == {"id": bass["id"], "result": "linked"}
+    assert add_word(studio, fish, "bass") == {"id": bass["id"], "result": "already_there"}
+    assert [w["text"] for w in words_in(studio, instruments)] == ["bass", "french horn"]
 
 
 def test_names_are_lowercased_and_can_be_short(studio):
@@ -127,7 +129,8 @@ def test_names_are_lowercased_and_can_be_short(studio):
 def test_lowercasing_cant_exceed_the_length_limit(studio):
     longer = "İ" * 30  # 60 characters in lowercase
     assert studio.post(f"{API}/words", json={"text": longer}).status_code == 422
-    assert len(add_words(studio, add_category(studio), longer)["invalid"]) == 1
+    path = f"{API}/categories/{add_category(studio)}/words"
+    assert studio.post(path, json={"text": longer}).status_code == 422
 
 
 def test_category_list_includes_words(studio):
@@ -231,7 +234,7 @@ def test_deleting_hides_links_and_adding_back_keeps_ids(studio):
     assert [w["text"] for w in words_in(studio, category)] == ["horn"]
     assert studio.get(f"{API}/words/{before['drum'][0]}").status_code == 404
 
-    assert add_words(studio, category, "drum")["created"] == ["drum"]
+    assert add_word(studio, category, "drum")["result"] == "created"
     after = {w["text"]: (w["word_id"], w["link_id"]) for w in words_in(studio, category)}
     assert after["drum"] == before["drum"]
 
@@ -272,8 +275,9 @@ def test_contributions_are_recorded(studio, music_db):
         ("PATCH", "/categories/1", {"name": None}),
         ("PATCH", "/categories/1", {"is_topical": None}),
         ("PATCH", "/links/1", {"difficulty_override": -1}),
-        ("POST", "/categories/1/words", {"texts": []}),
-        ("POST", "/categories/1/words", {"texts": ["x"] * 201}),
+        ("POST", "/categories/1/words", {"text": "   "}),
+        ("POST", "/categories/1/words", {"text": "x" * 51}),
+        ("POST", "/categories/1/words", {"texts": ["drum"]}),
         ("GET", "/words/99999999999", None),
     ],
 )
@@ -285,7 +289,8 @@ def test_bad_input_is_refused(studio, method, path, body):
 
 def test_odd_characters_dont_crash(studio):
     category = add_category(studio, notes="a\u0000b")
-    assert add_words(studio, category, "a\u0000b", "ok")["invalid"] == ["a\u0000b"]
+    path = f"{API}/categories/{category}/words"
+    assert studio.post(path, json={"text": "a\u0000b"}).status_code == 422
     ok(studio.get(f"{API}/words", params={"search": "\u0000"}))
     ok(studio.get(f"{API}/categories", params={"search": "\u0000"}))
 

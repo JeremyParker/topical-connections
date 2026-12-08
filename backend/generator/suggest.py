@@ -7,7 +7,7 @@ from .graph import GROUP_SIZE, Graph
 
 @dataclass(frozen=True)
 class Suggestions:
-    almost_usable: list[int]  # categories one word short of being usable
+    almost_usable: list[int]  # categories that are one word short of being usable
     isolated: list[int]  # usable, but sharing no words with another usable category
 
 

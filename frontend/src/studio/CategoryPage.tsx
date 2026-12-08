@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Topic } from "../api";
 import { Alert, Button, Card, Chip, Disclosure, linkClass, mutedClass } from "../ui";
-import AddWords from "./AddWords";
 import { MAX_WORD_LENGTH, studio, WORDS_PER_GROUP } from "./api";
 import CategoryForm, { DifficultyBadge } from "./CategoryForm";
 import Finder from "./Finder";
@@ -29,11 +28,10 @@ export default function CategoryPage({ id, topic }: { id: number; topic: Topic }
   }
 
   async function addWord(text: string) {
-    const result = await studio.addWords(id, [text]);
+    const { result } = await studio.addWord(id, text);
     const shown = text.toUpperCase();
-    if (result.invalid.length > 0) throw new Error(`“${shown}” is too long or invalid.`);
     await reload();
-    return result.already_there.length > 0 ? `${shown} is already here.` : `Added ${shown}.`;
+    return result === "already_there" ? `${shown} is already here.` : `Added ${shown}.`;
   }
 
   return (
@@ -66,9 +64,6 @@ export default function CategoryPage({ id, topic }: { id: number; topic: Topic }
         onPick={(w) => addWord(w.text)}
         onCreate={addWord}
       />
-      <Disclosure label="Paste many words">
-        <AddWords categoryId={id} existing={data.words.map((w) => w.text)} onAdded={reload} />
-      </Disclosure>
       {data.words.length > 0 && (
         <Card className="py-1">
           <ul>

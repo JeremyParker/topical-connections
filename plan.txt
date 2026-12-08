@@ -209,7 +209,6 @@ of distinct links per topic with no repeated meanings is:
 The real numbers will be higher, because not every link will be usable.
 
 Content entry must therefore be fast:
-  - Paste many words into a category at once.
   - Autocomplete existing words and categories.
   - List categories that need more words.
   - List words with only one meaning.

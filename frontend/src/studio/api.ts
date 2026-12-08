@@ -42,7 +42,7 @@ export type Summary = {
   categories_needing_words: number;
   words_with_one_meaning: number;
 };
-export type BulkResult = Record<"created" | "linked" | "already_there" | "invalid", string[]>;
+export type AddedWord = { id: number; result: "created" | "linked" | "already_there" };
 export type Game = {
   groups: {
     category_id: number;
@@ -97,7 +97,6 @@ type Created = { id: number };
 export type ListParams = { search?: string; only?: string; offset?: number };
 
 export const DIFFICULTIES = ["Easy", "Medium", "Hard", "Very hard"];
-export const MAX_BULK_WORDS = 200;
 export const MAX_WORD_LENGTH = 50;
 export const MAX_CATEGORY_LENGTH = 256;
 export const WORDS_PER_GROUP = 4;
@@ -126,8 +125,8 @@ export const studio = {
   updateCategory: (id: number, fields: Partial<CategoryFields>) =>
     call<void>("PATCH", `/studio/categories/${id}`, fields),
   deleteCategory: (id: number) => call<void>("DELETE", `/studio/categories/${id}`),
-  addWords: (id: number, texts: string[]) =>
-    call<BulkResult>("POST", `/studio/categories/${id}/words`, { texts }),
+  addWord: (id: number, text: string) =>
+    call<AddedWord>("POST", `/studio/categories/${id}/words`, { text }),
 
   createLink: (word_id: number, category_id: number) =>
     call<Created>("POST", "/studio/links", { word_id, category_id }),
