@@ -1,5 +1,5 @@
 TOPICAL CONNECTIONS: PROJECT PLAN
-Last updated: 26 November 2026
+Last updated: 8 December 2026
 
 
 1. WHAT WE ARE BUILDING
@@ -304,14 +304,16 @@ In order of priority. Steps 1 and 2 can run in parallel.
   2. Launch preparation. The setup is written (DEPLOY.md): Fly configs for
      staging and production, per-deployment topic files, client addresses
      trusted through Cloudflare, a cache-safe today's game, the website on
-     Cloudflare Workers with security headers, and CI on GitHub. Still to do,
-     following DEPLOY.md:
+     Cloudflare Workers with security headers, and CI on GitHub. With no live
+     users yet, we deploy straight to production. Staging is set up but
+     parked until there are live users (DEPLOY.md, "Later: a staging copy").
+     Still to do, following DEPLOY.md:
        - Check that the FourFour name and a suitable domain are available,
          then replace the .example placeholders. Deploys refuse to run until
          then.
        - Create the Cloudflare, Fly, Neon and Resend accounts, and set up
          SPF, DKIM and DMARC. Recheck hosting prices.
-       - Deploy staging, and check that Cloudflare caches today's game until
+       - Deploy production, and check that Cloudflare caches today's game until
          midnight UTC, so the API and database can sleep (section 4).
        - Test on real phones (including the share sheet), in Safari and
          Firefox, and with a screen reader.

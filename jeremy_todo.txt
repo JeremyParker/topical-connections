@@ -1,0 +1,16 @@
+Run locally in docker compose not bare metal
+move functionality out of cli.py into service classes.
+
+register domain
+set up email service
+set up deployment on fly.io / neon.
+github actions to run tests and deploy to fly.io
+
+Future feature ideas:
+- sharing includes a link to playback where you watch the sender play their game
+- "what kind of music geek are you" identifies if you're a:
+  - Gear head (knows all about guitars, amps, pickups etc)
+  - Producer deducer (interested in the plate reverbs and compressors)
+  - Archivist (has the original pressing of blue note #1)
+  - Theorist (can tell you what a Fm9/7 is)
+  - Scene-ster (knows who the manager of The Cure was)

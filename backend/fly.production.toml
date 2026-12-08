@@ -12,7 +12,7 @@ primary_region = "lhr" # London, next to Neon's aws-eu-west-2
   release_command = "python -m app.cli migrate"
 
 [env]
-  ENVIRONMENT = "production" # staging runs exactly as production does
+  ENVIRONMENT = "production" # staging (parked) runs exactly as production does
   EMAIL_BACKEND = "resend"
   TOPICS_FILE = "/srv/topics.production.toml"
   # Fly's proxy puts the address it sees here. With Cloudflare in front, that's

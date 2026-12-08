@@ -1,3 +1,4 @@
+# Parked until there are live users: see "Later: a staging copy" in DEPLOY.md.
 # The API's staging app on Fly. Deploy from backend/ with:
 #   fly deploy --config fly.staging.toml
 # Secrets (SECRET_KEY, RESEND_API_KEY, DATABASE_URL_MUSIC) are set with
