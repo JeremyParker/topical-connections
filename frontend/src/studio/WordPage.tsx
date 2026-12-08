@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import type { Topic } from "../api";
 import { Alert, Button, Chip, Disclosure, Field, inputClass, linkClass } from "../ui";
 import AddMeaning from "./AddMeaning";
-import { MAX_WORD_LENGTH, studio, type WordDetail } from "./api";
+import { MAX_CATEGORY_LENGTH, MAX_WORD_LENGTH, studio, type WordDetail } from "./api";
 import { useAction, useLoad } from "./hooks";
 import LinkList from "./LinkList";
 
@@ -32,6 +32,11 @@ export default function WordPage({ id, topic }: { id: number; topic: Topic }) {
           name: c.name,
           fields: c,
           inherited: c.difficulty,
+          rename: {
+            label: "Category",
+            maxLength: MAX_CATEGORY_LENGTH,
+            save: (name) => studio.updateCategory(c.category_id, { name }),
+          },
           title: (
             <span className="flex flex-wrap items-center gap-2">
               <Link

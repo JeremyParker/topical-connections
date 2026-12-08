@@ -1,14 +1,30 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, CheckIcon, inputClass, mutedClass, PencilIcon, XIcon } from "../ui";
+import {
+  Alert,
+  Button,
+  Card,
+  CheckIcon,
+  Field,
+  inputClass,
+  mutedClass,
+  PencilIcon,
+  XIcon,
+} from "../ui";
 import { DIFFICULTIES, type LinkFields, studio } from "./api";
 import { DifficultyBadge, DifficultySelect } from "./CategoryForm";
+import { normalize } from "./names";
 
 export type LinkRow = {
   linkId: number;
-  name: string; // what the row is about, for screen readers
+  name: string; // the word or category the row is about
   title: ReactNode;
   fields: LinkFields;
   inherited: number; // the category's difficulty
+  rename: {
+    label: string; // e.g. "Word"
+    maxLength: number;
+    save: (name: string) => Promise<unknown>;
+  };
 };
 
 type Props = {
@@ -16,6 +32,8 @@ type Props = {
   added: { linkId: number } | null; // a new object for each add, even of the same link
   onChange: () => Promise<unknown>;
 };
+
+type Draft = LinkFields & { name: string };
 
 const rowClass =
   "grid items-start gap-2 border-t border-stone-300 py-3 first:border-t-0 dark:border-stone-700";
@@ -25,7 +43,7 @@ const rowClass =
  * row just added goes at the top, open. */
 export default function LinkList({ rows, added, onChange }: Props) {
   const [editing, setEditing] = useState<number | null>(null);
-  const [draft, setDraft] = useState<LinkFields | null>(null); // null: unchanged
+  const [draft, setDraft] = useState<Draft | null>(null); // null: unchanged
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const rowEls = useRef(new Map<number, HTMLLIElement>());
@@ -33,7 +51,8 @@ export default function LinkList({ rows, added, onChange }: Props) {
   const focusNext = useRef<{ linkId: number; on: "pencil" | "field" } | null>(null);
 
   const current = rows.find((r) => r.linkId === editing);
-  const values = draft ?? current?.fields;
+  const values: Draft | undefined = draft ?? (current && { ...current.fields, name: current.name });
+  const renamed = !!current && !!draft && normalize(draft.name) !== normalize(current.name);
 
   function changes(): Partial<LinkFields> {
     if (!current || !draft) return {};
@@ -49,11 +68,18 @@ export default function LinkList({ rows, added, onChange }: Props) {
   /** Saves the open row if it changed, and says whether it's safe to move on. */
   async function saveOpen(): Promise<boolean> {
     const fields = changes();
-    if (editing === null || Object.keys(fields).length === 0) return true;
+    if (editing === null || !current || (!renamed && Object.keys(fields).length === 0)) {
+      return true;
+    }
+    if (renamed && !normalize(draft!.name)) {
+      setError(`Please enter a name, or Cancel.`);
+      return false;
+    }
     setBusy(true);
     setError("");
     try {
-      await studio.updateLink(editing, fields);
+      if (renamed) await current.rename.save(draft!.name);
+      if (Object.keys(fields).length > 0) await studio.updateLink(editing, fields);
       await onChange();
       return true;
     } catch (e) {
@@ -112,13 +138,20 @@ export default function LinkList({ rows, added, onChange }: Props) {
     if (!target) return;
     focusNext.current = null;
     if (target.on === "pencil") pencils.current.get(target.linkId)?.focus();
-    else rowEls.current.get(target.linkId)?.querySelector("select")?.focus();
+    else rowEls.current.get(target.linkId)?.querySelector("input")?.focus();
   });
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === "Escape") {
       event.preventDefault();
       close();
+    }
+  }
+
+  function onEnter(event: KeyboardEvent) {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      void done();
     }
   }
 
@@ -144,7 +177,21 @@ export default function LinkList({ rows, added, onChange }: Props) {
             >
               {isOpen ? (
                 <div className="grid gap-3" onKeyDown={onKeyDown}>
-                  <div className="min-w-0 wrap-anywhere">{row.title}</div>
+                  <Field label={row.rename.label}>
+                    <input
+                      className={`${inputClass} uppercase`}
+                      maxLength={row.rename.maxLength}
+                      autoComplete="off"
+                      value={values.name}
+                      onChange={(e) => setDraft({ ...values, name: e.target.value })}
+                      onKeyDown={onEnter}
+                    />
+                  </Field>
+                  {renamed && (
+                    <p className={mutedClass}>
+                      This renames {row.name.toUpperCase()} everywhere it's used.
+                    </p>
+                  )}
                   <div className="grid gap-2 sm:grid-cols-[12rem_1fr]">
                     <DifficultySelect
                       label={`Difficulty of ${row.name}`}
@@ -159,12 +206,7 @@ export default function LinkList({ rows, added, onChange }: Props) {
                       maxLength={2000}
                       value={values.example_sentence ?? ""}
                       onChange={(e) => setDraft({ ...values, example_sentence: e.target.value })}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                          e.preventDefault();
-                          void done();
-                        }
-                      }}
+                      onKeyDown={onEnter}
                     />
                   </div>
                   {error && <Alert>{error}</Alert>}
