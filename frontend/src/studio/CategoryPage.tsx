@@ -75,6 +75,11 @@ export default function CategoryPage({ id, topic }: { id: number; topic: Topic }
           name: w.text,
           fields: w,
           inherited: data.difficulty,
+          rename: {
+            label: "Word",
+            maxLength: MAX_WORD_LENGTH,
+            save: (text) => studio.updateWord(w.word_id, text),
+          },
           title: (
             <span>
               <Link to={`/studio/words/${w.word_id}`} className={`uppercase ${linkClass}`}>
