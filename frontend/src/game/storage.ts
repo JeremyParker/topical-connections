@@ -2,20 +2,23 @@
 // kept on the server. Storage can be blocked or cleared, so every access is
 // guarded and the game works without it.
 
-const key = (gameId: number) => `${import.meta.env.VITE_TOPIC}:game:${gameId}`;
+// Public games and reviewed candidates are numbered separately
+export type PlayKind = "game" | "review";
 
-export function loadGuesses(gameId: number): number[][] {
+const key = (kind: PlayKind, id: number) => `${import.meta.env.VITE_TOPIC}:${kind}:${id}`;
+
+export function loadGuesses(kind: PlayKind, id: number): number[][] {
   try {
-    const saved = JSON.parse(localStorage.getItem(key(gameId)) ?? "[]");
+    const saved = JSON.parse(localStorage.getItem(key(kind, id)) ?? "[]");
     return Array.isArray(saved) ? saved : [];
   } catch {
     return [];
   }
 }
 
-export function saveGuesses(gameId: number, guesses: number[][]): void {
+export function saveGuesses(kind: PlayKind, id: number, guesses: number[][]): void {
   try {
-    localStorage.setItem(key(gameId), JSON.stringify(guesses));
+    localStorage.setItem(key(kind, id), JSON.stringify(guesses));
   } catch {
     // The game goes on; it just won't survive a reload.
   }

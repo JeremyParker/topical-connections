@@ -223,8 +223,11 @@ Missing links can hide a second solution. Reviewers therefore play each
 candidate blind before approving or rejecting it. A "this word also fits..."
 button lets them add a missing link.
 
-The server checks reviewers' guesses, and sends the answers and score only once
-they win, make 4 mistakes or give up. One verdict decides. Approving checks the
+Reviewers play with the same board as players, and can also give up. As in the
+public game, the answers are in the page and the browser checks guesses, so a
+reviewer could look them up; we accept that, since reviewers are trusted. The
+server rechecks and records the result when the game ends, and only then sends
+the score and other reviews. One verdict decides. Approving checks the
 game against the current graph. A rejected game can be reconsidered.
 
 Approved games are scheduled one per day, with days changing at midnight UTC. A

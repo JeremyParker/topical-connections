@@ -1,12 +1,9 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type DailyGame, type Play, type Topic } from "../api";
-import { Board, GroupBar } from "../game/Board";
 import Countdown from "../game/Countdown";
-import { gameReducer, shuffle } from "../game/reducer";
-import { progress } from "../game/rules";
+import { GroupBars, PlayArea, usePlay } from "../game/Playing";
 import { share, shareText } from "../game/share";
 import StatsPanel from "../game/StatsPanel";
-import { loadGuesses, saveGuesses } from "../game/storage";
 import { Alert, Button, mutedClass } from "../ui";
 
 type Props = {
@@ -33,18 +30,10 @@ type PlayingProps = Props & { game: DailyGame; plays: Play[] };
 
 function Playing({ topic, game, plays, onPlays }: PlayingProps) {
   const recorded = plays.find((p) => p.game_id === game.id);
-  const groups = game.groups.map((g) => g.word_ids);
-  const [state, dispatch] = useReducer(gameReducer, null, () => ({
-    order: game.board.map((w) => w.word_id),
-    selected: [],
-    guesses: recorded?.guesses ?? loadGuesses(game.id),
-    message: "",
-  }));
-  const now = progress(groups, state.guesses, game.max_mistakes);
+  const play = usePlay(game, "game", recorded?.guesses);
+  const { state, now } = play;
   const [saveError, setSaveError] = useState("");
   const saving = useRef(false);
-
-  useEffect(() => saveGuesses(game.id, state.guesses), [game.id, state.guesses]);
 
   // Also retries a result that couldn't be saved on an earlier visit.
   useEffect(() => {
@@ -59,20 +48,6 @@ function Playing({ topic, game, plays, onPlays }: PlayingProps) {
       )
       .finally(() => (saving.current = false));
   }, [now.finished, recorded, game.id, state.guesses, onPlays]);
-
-  const text = new Map(game.board.map((w) => [w.word_id, w.text]));
-  const solvedWords = new Set(now.solved.flatMap((i) => groups[i]));
-  const bar = (i: number, note?: string) => (
-    <GroupBar
-      key={i}
-      name={game.groups[i].name}
-      words={groups[i].map((w) => text.get(w) ?? "")}
-      // Only groups the player found offer their example sentences
-      examples={now.solved.includes(i) ? game.groups[i].examples : undefined}
-      color={game.groups[i].color}
-      note={note}
-    />
-  );
 
   return (
     <div className="mx-auto grid w-full max-w-xl gap-4">
@@ -92,71 +67,17 @@ function Playing({ topic, game, plays, onPlays }: PlayingProps) {
           game={game}
           guesses={state.guesses}
           won={now.won}
-          bars={[
-            ...now.solved.map((i) => bar(i)),
-            ...groups.flatMap((_, i) => (now.solved.includes(i) ? [] : [bar(i, "Not found")])),
-          ]}
+          bars={<GroupBars game={game} solved={now.solved} />}
           plays={plays}
           saveError={saveError}
         />
       ) : (
         <>
           <p>Find four groups of four words.</p>
-          <div className="grid gap-1.5 sm:gap-2">
-            {now.solved.map((i) => bar(i))}
-            <Board
-              words={state.order
-                .filter((w) => !solvedWords.has(w))
-                .map((w) => ({ word_id: w, text: text.get(w) ?? "" }))}
-              selected={state.selected}
-              onToggle={(word) => dispatch({ type: "toggle", word })}
-            />
-          </div>
-          <p role="status" className="min-h-6 text-center font-semibold">
-            {state.message}
-          </p>
-          <MistakesLeft left={game.max_mistakes - now.mistakes} max={game.max_mistakes} />
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button onClick={() => dispatch({ type: "shuffle", order: shuffle(state.order) })}>
-              Shuffle
-            </Button>
-            <Button
-              disabled={state.selected.length === 0}
-              onClick={() => dispatch({ type: "deselect" })}
-            >
-              Deselect all
-            </Button>
-            <Button
-              variant="primary"
-              disabled={state.selected.length !== 4}
-              onClick={() => dispatch({ type: "submit", groups, maxMistakes: game.max_mistakes })}
-            >
-              Submit
-            </Button>
-          </div>
+          <PlayArea game={game} play={play} />
         </>
       )}
     </div>
-  );
-}
-
-function MistakesLeft({ left, max }: { left: number; max: number }) {
-  return (
-    <p className="flex items-center justify-center gap-2">
-      Mistakes left:
-      <span className="flex gap-1.5" aria-label={`${left} of ${max}`}>
-        {Array.from({ length: max }, (_, i) => (
-          <span
-            key={i}
-            className={`size-3.5 rounded-full ${
-              i < left
-                ? "bg-stone-700 dark:bg-stone-300"
-                : "border border-stone-400 dark:border-stone-600"
-            }`}
-          />
-        ))}
-      </span>
-    </p>
   );
 }
 
@@ -165,7 +86,7 @@ type FinishedProps = {
   game: DailyGame;
   guesses: number[][];
   won: boolean;
-  bars: React.ReactNode[];
+  bars: React.ReactNode;
   plays: Play[];
   saveError: string;
 };
@@ -178,7 +99,7 @@ function Finished({ topic, game, guesses, won, bars, plays, saveError }: Finishe
   return (
     <>
       <p className="text-lg font-semibold">{won ? "Well done!" : "Better luck tomorrow."}</p>
-      <div className="grid gap-1.5 sm:gap-2">{bars}</div>
+      {bars}
       <div className="flex flex-wrap items-center gap-3">
         <Button
           variant="primary"

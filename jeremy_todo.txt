@@ -7,6 +7,8 @@ reuse the game board from the player experience in the contributor experience.
 
 move functionality out of cli.py into service classes.
 
+public games need a number (count) not just the id from the db. Candidates can still use the id.
+
 register domain
 set up email service
 set up deployment on fly.io / neon.

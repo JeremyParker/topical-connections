@@ -5,13 +5,15 @@ export type GameState = {
   selected: number[];
   guesses: number[][];
   message: string;
+  gaveUp: boolean; // only reviewers can give up
 };
 
 export type GameAction =
   | { type: "toggle"; word: number }
   | { type: "deselect" }
   | { type: "shuffle"; order: number[] } // shuffled outside, so the reducer stays pure
-  | { type: "submit"; groups: number[][]; maxMistakes: number };
+  | { type: "submit"; groups: number[][]; maxMistakes: number }
+  | { type: "give_up" };
 
 export function gameReducer(state: GameState, action: GameAction): GameState {
   switch (action.type) {
@@ -27,9 +29,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return { ...state, selected: [], message: "" };
     case "shuffle":
       return { ...state, order: action.order };
+    case "give_up":
+      return { ...state, selected: [], message: "", gaveUp: true };
     case "submit": {
       const { groups, maxMistakes } = action;
       const guess = state.selected;
+      if (state.gaveUp) return state;
       if (guess.length !== GROUP_SIZE || progress(groups, state.guesses, maxMistakes).finished) {
         return state;
       }

@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import func, select, update
 
 from app.games import today
-from app.models import Candidate, GameEntry, PublishedGame, Review, ReviewPlay
+from app.models import Candidate, GameEntry, Link, PublishedGame, Review, ReviewPlay
 
 from .test_games import filled, next_game, reviewer_two  # noqa: F401
 from .test_studio import API, add_words, ok, studio  # noqa: F401
@@ -26,12 +26,12 @@ def url(game, action=""):
     return f"{API}/candidates/{game.id}{action}"
 
 
-def guess(client, game, words):
-    return client.post(url(game, "/guesses"), json={"word_ids": words})
+def record(client, game, guesses, gave_up=False):
+    return client.post(url(game, "/play"), json={"guesses": guesses, "gave_up": gave_up})
 
 
 def give_up(client, game):
-    return ok(client.post(url(game, "/give-up")))
+    return ok(record(client, game, [], gave_up=True))
 
 
 def decide(client, game, verdict="approve", **extra):
@@ -55,74 +55,74 @@ def approve(client, db, count):
     return list(db.scalars(select(PublishedGame.id).order_by(PublishedGame.id)))
 
 
-# --- playing blind ---
+# --- playing ---
 
 
-def test_answers_are_hidden_until_finished(filled, game):  # noqa: F811
-    listed = filled.get(f"{API}/candidates")
-    shown = filled.get(url(game))
-    for response in (listed, shown):
-        for group in game.game["groups"]:
-            assert f'"{group["name"]}"' not in response.text
-        assert "score" not in response.text
-    assert ok(shown)["answers"] is None
-    assert {w["word_id"] for w in ok(shown)["board"]} == {
-        w for g in game.game["groups"] for w in ids(g)
-    }
-    assert ok(listed)["items"][0]["play"] == "not_started"
+def winning(game):
+    return [ids(g)[::-1] for g in game.game["groups"]]
+
+
+def test_groups_are_sent_but_the_score_only_once_played(filled, game):  # noqa: F811
+    shown = ok(filled.get(url(game)))
+    groups = sorted(sorted(g["word_ids"]) for g in shown["groups"])
+    assert groups == sorted(sorted(ids(g)) for g in game.game["groups"])
+    assert sorted(g["color"] for g in shown["groups"]) == [0, 1, 2, 3]
+    assert all(g["examples"] == [None] * 4 for g in shown["groups"])
+    assert shown["play"] is None and shown["answers"] is None
+    assert {w["word_id"] for w in shown["board"]} == {w for g in groups for w in g}
+    assert ok(filled.get(f"{API}/candidates"))["items"][0]["play"] == "not_started"
+
+
+def test_examples_are_current(filled, game, music_db):  # noqa: F811
+    word = game.game["groups"][0]["words"][0]
+    music_db.execute(
+        update(Link).where(Link.id == word["link_id"]).values(example_sentence="Like this.")
+    )
+    music_db.commit()
+    shown = ok(filled.get(url(game)))
+    pairs = (zip(g["word_ids"], g["examples"], strict=True) for g in shown["groups"])
+    assert dict(p for group in pairs for p in group)[word["word_id"]] == "Like this."
 
 
 def test_winning(filled, game):  # noqa: F811
-    for i, group in enumerate(game.game["groups"]):
-        state = ok(guess(filled, game, ids(group)[::-1]))
-        assert state["guesses"][-1]["result"] == "correct"
-        assert [g["name"] for g in state["solved"]] == [
-            g["name"] for g in game.game["groups"][: i + 1]
-        ]
-    assert state["won"] and state["mistakes"] == 0
+    state = ok(record(filled, game, winning(game)))
+    assert state["play"] == {"guesses": [sorted(g) for g in winning(game)], "gave_up": False}
     assert state["answers"]["game"]["groups"] == game.game["groups"]
     assert state["answers"]["problems"] == []
-    assert guess(filled, game, ids(game.game["groups"][0])).status_code == 409
+    assert ok(filled.get(f"{API}/candidates"))["items"][0]["play"] == "finished"
 
 
-def test_losing(filled, game):  # noqa: F811
+def test_losing_needs_every_mistake(filled, game):  # noqa: F811
     wrong = wrong_guesses(game)
-    for i in range(4):
-        state = ok(guess(filled, game, wrong[i]))
-        assert state["mistakes"] == i + 1
-        assert (state["answers"] is None) == (i < 3)
-    assert not state["won"]
-    assert guess(filled, game, wrong[4]).status_code == 409
+    assert record(filled, game, wrong[:3]).status_code == 422
+    assert ok(record(filled, game, wrong[:4]))["answers"] is not None
 
 
-def test_one_away_and_bad_guesses(filled, game):  # noqa: F811
+def test_bad_plays_are_refused(filled, game):  # noqa: F811
     a, b, *_ = (ids(g) for g in game.game["groups"])
-    assert ok(guess(filled, game, a[:3] + b[:1]))["guesses"][-1]["result"] == "one_away"
-    assert ok(guess(filled, game, a[:2] + b[:2]))["guesses"][-1]["result"] == "wrong"
-    assert guess(filled, game, b[:1] + a[:3]).status_code == 409  # a repeat
-    assert guess(filled, game, a[:3] + a[:1]).status_code == 422
-    assert guess(filled, game, a[:3] + [10**6]).status_code == 422
-    assert guess(filled, game, a[:3]).status_code == 422
-    ok(guess(filled, game, a))
-    assert guess(filled, game, a[:1] + b[:3]).status_code == 409
-    assert ok(filled.get(url(game)))["mistakes"] == 2
+    for guesses in (
+        [a[:3] + a[:1]],  # a word twice
+        [a[:3] + [10**6]],  # not on the board
+        [a[:3]],  # too few
+        [a[:3] + b[:1], b[:1] + a[:3]],  # a repeat
+        [a, a[:1] + b[:3]],  # a word already in a group
+    ):
+        assert record(filled, game, guesses, gave_up=True).status_code == 422, guesses
+    assert ok(filled.get(url(game)))["play"] is None
 
 
-def test_parallel_guesses_are_all_counted(filled, game, music_db):  # noqa: F811
-    with ThreadPoolExecutor(5) as pool:
-        codes = [
-            r.status_code for r in pool.map(lambda w: guess(filled, game, w), wrong_guesses(game))
-        ]
-    assert sorted(codes) == [200, 200, 200, 200, 409]
-    assert len(music_db.scalars(select(ReviewPlay)).one().guesses) == 4
+def test_the_first_result_stands(filled, game, music_db):  # noqa: F811
+    with ThreadPoolExecutor(4) as pool:
+        plays = pool.map(lambda _: record(filled, game, [], gave_up=True), range(4))
+        assert [r.status_code for r in plays] == [200] * 4
+    assert ok(record(filled, game, winning(game)))["play"]["gave_up"]
+    assert music_db.scalars(select(ReviewPlay)).one().gave_up
 
 
 # --- verdicts ---
 
 
 def test_must_play_before_reviewing(filled, game):  # noqa: F811
-    assert decide(filled, game).status_code == 409
-    ok(guess(filled, game, wrong_guesses(game)[0]))
     assert decide(filled, game).status_code == 409
     give_up(filled, game)
     assert decide(filled, game).is_success
