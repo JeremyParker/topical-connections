@@ -50,6 +50,61 @@ export function useAction() {
   return { busy, error, run };
 }
 
+/** Loads a list a page at a time: the first page whenever deps change, and the
+ * next whenever more() is called. Until a new first page arrives, the old items
+ * stay, and responses from before the latest change are ignored. */
+export function useSearchPages<T>(
+  load: (offset: number) => Promise<{ total: number; items: T[] }>,
+  deps: unknown[],
+) {
+  const [items, setItems] = useState<T[]>([]);
+  const [total, setTotal] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const state = useRef({ generation: 0, loading: false, loaded: 0, total: Infinity });
+
+  async function fetchPage(offset: number) {
+    const { generation } = state.current;
+    state.current.loading = true;
+    setLoading(true);
+    try {
+      const page = await load(offset);
+      if (generation !== state.current.generation) return;
+      state.current.loaded = offset + page.items.length;
+      // An empty page means the list shrank, so stop asking for more
+      state.current.total = page.items.length ? page.total : state.current.loaded;
+      setItems((old) => (offset === 0 ? page.items : [...old, ...page.items]));
+      setTotal(page.total);
+      setError("");
+    } catch (e) {
+      if (generation === state.current.generation) setError((e as Error).message);
+    } finally {
+      if (generation === state.current.generation) {
+        state.current.loading = false;
+        setLoading(false);
+      }
+    }
+  }
+
+  useEffect(() => {
+    state.current = {
+      generation: state.current.generation + 1,
+      loading: false,
+      loaded: 0,
+      total: Infinity,
+    };
+    void fetchPage(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+
+  function more() {
+    const { loading, loaded, total } = state.current;
+    if (!loading && loaded < total) void fetchPage(loaded);
+  }
+
+  return { items, total, loading, error, more };
+}
+
 export function useDebounced<T>(value: T, ms = 200): T {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {

@@ -54,7 +54,7 @@ export default function CategoryPage({ id, topic }: { id: number; topic: Topic }
         label="Add a word"
         placeholder="Type a word or phrase, then Enter"
         maxLength={MAX_WORD_LENGTH}
-        search={async (search) => (await studio.words({ search })).items}
+        search={(search, offset) => studio.words({ search, offset })}
         nameOf={(w) => w.text}
         describe={(w) => (
           <span className="uppercase">
