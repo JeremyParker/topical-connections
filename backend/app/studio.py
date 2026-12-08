@@ -28,8 +28,9 @@ router = APIRouter(
 
 
 def clean(value: str) -> str:
-    """Collapses whitespace and makes equivalent Unicode spellings identical."""
-    value = re.sub(r"\s+", " ", unicodedata.normalize("NFC", value)).strip()
+    """Collapses whitespace and makes equivalent spellings identical. Names are
+    stored in lowercase, as the game shows everything in capitals."""
+    value = re.sub(r"\s+", " ", unicodedata.normalize("NFC", value.lower())).strip()
     if any(unicodedata.category(c) == "Cc" for c in value):
         raise ValueError("contains characters that aren't allowed")
     return value
@@ -46,8 +47,9 @@ def clean_optional(value: str | None) -> str | None:
     return None if value is None else value.replace("\0", "").strip() or None
 
 
-WordText = Annotated[str, Field(max_length=WORD_MAX), AfterValidator(clean_name)]
-CategoryName = Annotated[str, Field(max_length=256), AfterValidator(clean_name)]
+# Lengths are checked after cleaning, as lowercasing can lengthen some characters.
+WordText = Annotated[str, AfterValidator(clean_name), Field(max_length=WORD_MAX)]
+CategoryName = Annotated[str, AfterValidator(clean_name), Field(max_length=256)]
 LongText = Annotated[str | None, Field(max_length=2000), AfterValidator(clean_optional)]
 Difficulty = Annotated[int, Field(ge=0, le=3)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]
@@ -130,9 +132,13 @@ class CategoryOut(BaseModel):
     word_count: int
 
 
+class CategoryItem(CategoryOut):
+    words: list[str]
+
+
 class CategoryPage(BaseModel):
     total: int
-    items: list[CategoryOut]
+    items: list[CategoryItem]
 
 
 class CategoryWord(BaseModel):
@@ -465,8 +471,20 @@ def list_categories(
         .order_by(*search_order(Category.name, search))
         .offset(offset)
         .limit(PAGE_SIZE)
+    ).all()
+
+    words: dict[int, list[str]] = {c.id: [] for c, _ in rows}
+    for category_id, word in db.execute(
+        select(Link.category_id, Word.text)
+        .join(Word, Word.id == Link.word_id)
+        .where(Link.category_id.in_(words), Link.deleted_at.is_(None))
+        .order_by(func.lower(Word.text))
+    ):
+        words[category_id].append(word)
+    return CategoryPage(
+        total=total,
+        items=[CategoryItem(**category_out(c, n), words=words[c.id]) for c, n in rows],
     )
-    return CategoryPage(total=total, items=[CategoryOut(**category_out(c, n)) for c, n in rows])
 
 
 @router.post("/categories", status_code=201)

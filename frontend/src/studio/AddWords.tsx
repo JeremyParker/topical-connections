@@ -1,4 +1,5 @@
 import { type FormEvent, useRef, useState } from "react";
+import { Alert, Button, Field, inputClass } from "../ui";
 import { type BulkResult, MAX_BULK_WORDS, studio } from "./api";
 import { useAction, useDebounced, useLoad } from "./hooks";
 
@@ -49,37 +50,41 @@ export default function AddWords({ categoryId, existing, onAdded }: Props) {
   }
 
   return (
-    <form onSubmit={submit}>
-      <label>
-        Add words, one per line
+    <form onSubmit={submit} className="grid gap-4">
+      <Field label="Add words, one per line">
         <textarea
+          className={`${inputClass} uppercase`}
           ref={box}
           rows={5}
           value={text}
           disabled={busy}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey))
+              e.currentTarget.form?.requestSubmit();
           }}
         />
-      </label>
+      </Field>
       {offered.length > 0 && (
-        <div className="row">
+        <div className="flex flex-wrap items-center gap-2">
           Existing words:
           {offered.map((w) => (
-            <button type="button" key={w.id} onClick={() => accept(w.text)}>
+            <Button type="button" key={w.id} className="uppercase" onClick={() => accept(w.text)}>
               {w.text}
-            </button>
+            </Button>
           ))}
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <Alert>{error}</Alert>}
       {words.length > MAX_BULK_WORDS && (
-        <p role="alert">Please add at most {MAX_BULK_WORDS} words at a time.</p>
+        <Alert>Please add at most {MAX_BULK_WORDS} words at a time.</Alert>
       )}
-      <button disabled={busy || words.length === 0 || words.length > MAX_BULK_WORDS}>
+      <Button
+        className="justify-self-start"
+        disabled={busy || words.length === 0 || words.length > MAX_BULK_WORDS}
+      >
         Add {words.length || ""} {words.length === 1 ? "word" : "words"}
-      </button>
+      </Button>
       <div role="status">
         {result && (
           <ul>
@@ -98,7 +103,7 @@ function Outcome({ label, words }: { label: string; words: string[] }) {
   if (words.length === 0) return null;
   return (
     <li>
-      {label}: {words.join(", ")}
+      {label}: <span className="uppercase">{words.join(", ")}</span>
     </li>
   );
 }

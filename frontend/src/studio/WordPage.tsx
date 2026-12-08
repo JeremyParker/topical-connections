@@ -1,101 +1,49 @@
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Topic } from "../api";
+import { Alert, Button, Card, Chip, Disclosure, Field, inputClass, linkClass } from "../ui";
+import AddMeaning from "./AddMeaning";
 import { MAX_WORD_LENGTH, studio, type WordDetail } from "./api";
-import CategoryForm from "./CategoryForm";
-import { useAction, useDebounced, useLoad } from "./hooks";
-import LinkEditor from "./LinkEditor";
+import { useAction, useLoad } from "./hooks";
+import LinkEditor, { linkRowClass } from "./LinkEditor";
 
 export default function WordPage({ id, topic }: { id: number; topic: Topic }) {
   const { data, error, reload } = useLoad(() => studio.word(id), [id]);
-  if (!data) return error ? <p role="alert">{error}</p> : <p>Loading…</p>;
+  if (!data) return error ? <Alert>{error}</Alert> : <p>Loading…</p>;
   return (
     <>
-      <h1>{data.text}</h1>
-      {error && <p role="alert">{error}</p>}
+      <h1 className="uppercase">{data.text}</h1>
+      {error && <Alert>{error}</Alert>}
       <p>{data.is_topical ? "Topical" : "Not topical"}, based on its categories.</p>
-      <table>
-        <thead>
-          <tr>
-            <th>Category</th>
-            <th>Difficulty</th>
-            <th>Example sentence</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.categories.map((c) => (
-            <tr key={c.link_id}>
-              <td>
-                <Link to={`/studio/categories/${c.category_id}`}>{c.name}</Link>
-                {c.is_topical && " (topical)"}
-              </td>
-              <LinkEditor
-                linkId={c.link_id}
-                name={c.name}
-                fields={c}
-                inherited={c.difficulty}
-                onChange={reload}
-              />
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {data.categories.length > 0 && (
+        <Card className="py-1">
+          <ul>
+            {data.categories.map((c) => (
+              <li key={c.link_id} className={linkRowClass}>
+                <div className="flex min-w-0 flex-wrap items-center gap-2 py-2">
+                  <Link
+                    to={`/studio/categories/${c.category_id}`}
+                    className={`min-w-0 wrap-anywhere uppercase ${linkClass}`}
+                  >
+                    {c.name}
+                  </Link>
+                  {c.is_topical && <Chip>Topical</Chip>}
+                </div>
+                <LinkEditor
+                  linkId={c.link_id}
+                  name={c.name}
+                  fields={c}
+                  inherited={c.difficulty}
+                  onChange={reload}
+                />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <AddMeaning word={data} topic={topic} onAdded={reload} />
       <EditWord word={data} onSaved={reload} />
     </>
-  );
-}
-
-type AddMeaningProps = { word: WordDetail; topic: Topic; onAdded: () => Promise<unknown> };
-
-function AddMeaning({ word, topic, onAdded }: AddMeaningProps) {
-  const [typed, setTyped] = useState("");
-  const [creating, setCreating] = useState(false);
-  const search = useDebounced(typed.trim());
-  const { data } = useLoad(
-    async () => (search ? (await studio.categories({ search })).items : []),
-    [search],
-  );
-  const { busy, error, run } = useAction();
-
-  const used = new Set(word.categories.map((c) => c.category_id));
-  const matches = typed.trim() ? (data ?? []).filter((c) => !used.has(c.id)).slice(0, 8) : [];
-
-  async function add(categoryId: number) {
-    await studio.createLink(word.id, categoryId);
-    setTyped("");
-    setCreating(false);
-    await onAdded();
-  }
-
-  return (
-    <section>
-      <h2>Add another meaning</h2>
-      <label>
-        Find a category
-        <input type="search" value={typed} onChange={(e) => setTyped(e.target.value)} />
-      </label>
-      {error && <p role="alert">{error}</p>}
-      <div className="row">
-        {matches.map((c) => (
-          <button key={c.id} disabled={busy} onClick={() => run(() => add(c.id))}>
-            {c.name} ({c.word_count})
-          </button>
-        ))}
-        {typed.trim() && !creating && (
-          <button onClick={() => setCreating(true)}>New category “{typed.trim()}”</button>
-        )}
-      </div>
-      {creating && (
-        <CategoryForm
-          topic={topic}
-          initial={{ name: typed.trim(), notes: null, difficulty: 1, is_topical: false }}
-          submitLabel={`Create category and add ${word.text}`}
-          onSubmit={async (fields) => add((await studio.createCategory(fields)).id)}
-        />
-      )}
-    </section>
   );
 }
 
@@ -113,7 +61,7 @@ function EditWord({ word, onSaved }: { word: WordDetail; onSaved: () => Promise<
   }
 
   function confirmDelete() {
-    if (!window.confirm(`Delete “${word.text}” from every category?`)) return;
+    if (!window.confirm(`Delete “${word.text.toUpperCase()}” from every category?`)) return;
     void run(async () => {
       await studio.deleteWord(word.id);
       navigate("/studio/words");
@@ -121,26 +69,27 @@ function EditWord({ word, onSaved }: { word: WordDetail; onSaved: () => Promise<
   }
 
   return (
-    <details>
-      <summary>Edit word</summary>
-      <form onSubmit={submit}>
-        <label>
-          Word or phrase
+    <Disclosure label="Edit word">
+      <form onSubmit={submit} className="grid gap-4">
+        <Field label="Word or phrase">
           <input
+            className={`${inputClass} uppercase`}
             required
             maxLength={MAX_WORD_LENGTH}
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-        </label>
-        {error && <p role="alert">{error}</p>}
-        <div className="row">
-          <button disabled={busy}>Save word</button>
-          <button type="button" disabled={busy} onClick={confirmDelete}>
+        </Field>
+        {error && <Alert>{error}</Alert>}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" disabled={busy}>
+            Save word
+          </Button>
+          <Button variant="danger" type="button" disabled={busy} onClick={confirmDelete}>
             Delete word
-          </button>
+          </Button>
         </div>
       </form>
-    </details>
+    </Disclosure>
   );
 }

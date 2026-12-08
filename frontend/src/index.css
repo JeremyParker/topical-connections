@@ -1,47 +1,43 @@
-/* Placeholder styling. The game's own look comes in step 5. */
-:root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+@import "tailwindcss";
+
+@theme {
+  --font-sans: system-ui, sans-serif;
+  --color-accent: var(--color-teal-700);
+  --color-accent-dark: var(--color-teal-300);
+  /* Groups, easiest first, matching the share squares 🟩🟦🟧🟥. Dark text on all. */
+  --color-group-0: var(--color-green-300);
+  --color-group-1: var(--color-sky-300);
+  --color-group-2: var(--color-orange-300);
+  --color-group-3: var(--color-red-300);
 }
-body {
-  margin: 0;
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-group-0: var(--color-green-400);
+    --color-group-1: var(--color-sky-400);
+    --color-group-2: var(--color-orange-400);
+    --color-group-3: var(--color-red-400);
+  }
 }
-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  padding: 1rem;
-}
-.name {
-  font-weight: bold;
-}
-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem;
-}
-.email {
-  overflow-wrap: anywhere;
-}
-main {
-  max-width: 32rem;
-  margin: 0 auto;
-  padding: 1rem;
-}
-form {
-  display: grid;
-  gap: 1rem;
-}
-label {
-  display: grid;
-  gap: 0.25rem;
-}
-input,
-button {
-  font: inherit;
-  padding: 0.5rem;
-}
-[role="alert"] {
-  color: light-dark(#a40000, #ff9c9c);
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+  body {
+    @apply bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100;
+  }
+  h1 {
+    @apply text-2xl font-bold wrap-anywhere;
+  }
+  h2 {
+    @apply text-lg font-semibold;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent dark:outline-accent-dark;
+  }
 }

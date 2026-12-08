@@ -4,20 +4,36 @@ import CategoryList from "./CategoryList";
 import CategoryPage from "./CategoryPage";
 import Games from "./Games";
 import Overview from "./Overview";
-import "./studio.css";
+import ReviewPage from "./ReviewPage";
+import SchedulePage from "./SchedulePage";
 import WordList from "./WordList";
 import WordPage from "./WordPage";
 
+const tab = ({ isActive }: { isActive: boolean }) =>
+  `-mb-px border-b-2 py-2 ${isActive ? "border-accent font-semibold dark:border-accent-dark" : "border-transparent hover:border-stone-400"}`;
+
 export default function Studio({ topic }: { topic: Topic }) {
   return (
-    <div className="studio">
-      <nav aria-label="Studio">
-        <NavLink to="/studio" end>
+    <div className="grid grid-cols-1 gap-6">
+      <nav
+        aria-label="Studio"
+        className="flex flex-wrap gap-x-6 gap-y-2 border-b border-stone-300 dark:border-stone-700"
+      >
+        <NavLink to="/studio" end className={tab}>
           Overview
         </NavLink>
-        <NavLink to="/studio/categories">Categories</NavLink>
-        <NavLink to="/studio/words">Words</NavLink>
-        <NavLink to="/studio/games">Games</NavLink>
+        <NavLink to="/studio/categories" className={tab}>
+          Categories
+        </NavLink>
+        <NavLink to="/studio/words" className={tab}>
+          Words
+        </NavLink>
+        <NavLink to="/studio/games" className={tab}>
+          Games
+        </NavLink>
+        <NavLink to="/studio/schedule" className={tab}>
+          Schedule
+        </NavLink>
       </nav>
       <Routes>
         <Route index element={<Overview />} />
@@ -26,6 +42,8 @@ export default function Studio({ topic }: { topic: Topic }) {
         <Route path="words" element={<WordList />} />
         <Route path="words/:id" element={<KeyedWord topic={topic} />} />
         <Route path="games" element={<Games />} />
+        <Route path="games/:id" element={<KeyedReview topic={topic} />} />
+        <Route path="schedule" element={<SchedulePage />} />
         <Route path="*" element={<p>Page not found.</p>} />
       </Routes>
     </div>
@@ -41,4 +59,9 @@ function KeyedCategory({ topic }: { topic: Topic }) {
 function KeyedWord({ topic }: { topic: Topic }) {
   const id = Number(useParams().id);
   return <WordPage key={id} id={id} topic={topic} />;
+}
+
+function KeyedReview({ topic }: { topic: Topic }) {
+  const id = Number(useParams().id);
+  return <ReviewPage key={id} id={id} topic={topic} />;
 }

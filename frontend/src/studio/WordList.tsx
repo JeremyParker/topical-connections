@@ -1,75 +1,77 @@
-import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Alert, Button, Card, Chip, linkClass } from "../ui";
 import { MAX_WORD_LENGTH, studio } from "./api";
 import { useAction, useLoad } from "./hooks";
 import ListControls, { useListParams } from "./ListControls";
 
 export default function WordList() {
-  const navigate = useNavigate();
   const list = useListParams();
   const { search, only, offset } = list;
   const { data, error } = useLoad(
     () => studio.words({ search, only, offset }),
     [search, only, offset],
   );
-  const [text, setText] = useState("");
-  const create = useAction();
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    void create.run(async () => {
-      const { id } = await studio.createWord(text);
-      navigate(`/studio/words/${id}`);
-    });
-  }
 
   return (
     <>
       <h1>Words</h1>
-      <details>
-        <summary>New word</summary>
-        <form onSubmit={submit}>
-          <label>
-            Word or phrase
-            <input
-              required
-              maxLength={MAX_WORD_LENGTH}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </label>
-          {create.error && <p role="alert">{create.error}</p>}
-          <button disabled={create.busy}>Create word</button>
-        </form>
-      </details>
       <ListControls
         {...list}
-        label="Search words"
+        label="Find or create a word"
+        placeholder="Type a word or phrase"
+        maxLength={MAX_WORD_LENGTH}
         filters={{ one_meaning: "Only one meaning" }}
         total={data?.total}
+        create={(name) => <CreateWord key={name} name={name} />}
       >
-        {error && <p role="alert">{error}</p>}
-        <table>
-          <thead>
-            <tr>
-              <th>Word</th>
-              <th>Categories</th>
-              <th>Topical</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.items.map((w) => (
-              <tr key={w.id}>
-                <td>
-                  <Link to={`/studio/words/${w.id}`}>{w.text}</Link>
-                </td>
-                <td>{w.categories.map((c) => c.name).join(", ") || "None"}</td>
-                <td>{w.is_topical ? "Yes" : "No"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {error && <Alert>{error}</Alert>}
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {data?.items.map((w) => (
+            <li key={w.id} className="min-w-0">
+              <Card className="flex h-full flex-wrap content-start items-center gap-2">
+                <Link
+                  to={`/studio/words/${w.id}`}
+                  className={`min-w-0 font-semibold wrap-anywhere uppercase ${linkClass}`}
+                >
+                  {w.text}
+                </Link>
+                {w.categories.map((c) => (
+                  <Chip key={c.id} tone={c.is_topical ? "accent" : "plain"} className="uppercase">
+                    {c.name}
+                  </Chip>
+                ))}
+                {w.categories.length === 0 && <Chip tone="alert">In no categories</Chip>}
+              </Card>
+            </li>
+          ))}
+        </ul>
       </ListControls>
     </>
+  );
+}
+
+/** Offers to create the word, unless it exists. */
+function CreateWord({ name }: { name: string }) {
+  const navigate = useNavigate();
+  const { data } = useLoad(() => studio.words({ search: name }), [name]);
+  const { busy, error, run } = useAction();
+  if (!data || data.items.some((w) => w.text === name)) return null;
+
+  return (
+    <div>
+      {error && <Alert>{error}</Alert>}
+      <Button
+        variant="primary"
+        disabled={busy}
+        onClick={() =>
+          run(async () => {
+            const { id } = await studio.createWord(name);
+            navigate(`/studio/words/${id}`);
+          })
+        }
+      >
+        Create word “{name.toUpperCase()}”
+      </Button>
+    </div>
   );
 }

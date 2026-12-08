@@ -1,4 +1,12 @@
-# Local Postgres only. The app itself runs directly on your machine.
+# Local development. "docker compose up" runs the database, the API and the
+# website, with code changes reloading automatically. Open http://localhost:5173.
+#
+# To run only the database, and the API and website directly on your machine:
+#   docker compose up -d database
+#
+# There's no separate scheduler: generation jobs run inside the API, and the
+# daily game changes by date at midnight UTC.
+
 services:
   database:
     image: postgres:16
@@ -10,5 +18,66 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "dev", "-d", "music"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    image: ghcr.io/astral-sh/uv:0.9.21-python3.12-bookworm-slim
+    working_dir: /app
+    # Migrates, then serves, restarting whenever the code changes. Login codes
+    # are printed here: docker compose logs -f backend
+    #
+    # A debugger can attach on port 5678 at any time ("Attach to backend" in
+    # VS Code); the API doesn't wait for one. Anyone who connects can run code,
+    # so the port is only published to this machine.
+    command: >
+      sh -c "uv sync --locked &&
+             uv run python -m app.cli migrate &&
+             uv run python -m debugpy --listen 0.0.0.0:5678 -m uvicorn app.main:create_app --factory --reload --host 0.0.0.0 --port 8000"
+    environment:
+      ENVIRONMENT: development
+      SECRET_KEY: local-development-secret-key-not-for-production
+      EMAIL_BACKEND: console
+      DATABASE_URL_MUSIC: postgresql+psycopg://dev:dev@database:5432/music
+      # For "docker compose exec backend uv run pytest"
+      TEST_SERVER_URL: postgresql+psycopg://dev:dev@database:5432/postgres
+      # Kept outside the mounted code, so it doesn't clash with a .venv
+      # built on your machine.
+      UV_PROJECT_ENVIRONMENT: /venv
+      UV_CACHE_DIR: /uv-cache
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:5678:5678" # debugger
+    volumes:
+      - ./backend:/app
+      - backend-venv:/venv
+      - uv-cache:/uv-cache
+    depends_on:
+      database:
+        condition: service_healthy
+
+  frontend:
+    image: node:22-slim
+    working_dir: /app
+    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./frontend:/app
+      # Installed for Linux inside the container, apart from your machine's own.
+      - frontend-modules:/app/node_modules
+    depends_on:
+      - backend
+
 volumes:
   pgdata:
+  backend-venv:
+  uv-cache:
+  frontend-modules:

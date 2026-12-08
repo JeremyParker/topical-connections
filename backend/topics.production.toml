@@ -1,0 +1,13 @@
+# Topics for the production deployment (TOPICS_FILE=topics.production.toml).
+# See topics.toml for what each setting means.
+#
+# The .example values are placeholders: the app refuses to start in production
+# until they're replaced, so a deploy can't go out with them. Use one origin
+# per topic, and redirect any other address (e.g. www.) to it.
+
+[music]
+name = "FourFour"
+topical_label = "is a musical category"
+email_from = "FourFour <login@fourfour.example>"
+database_url_env = "DATABASE_URL_MUSIC"
+origins = ["https://fourfour.example"]

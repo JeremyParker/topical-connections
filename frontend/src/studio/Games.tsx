@@ -1,20 +1,32 @@
 import { useEffect, useRef, useState } from "react";
-import { type Candidate, DIFFICULTIES, type Game, studio } from "./api";
+import { Link, useSearchParams } from "react-router-dom";
+import { Alert, Button, Card, Field, inputClass, linkClass, mutedClass } from "../ui";
+import { type Candidate, type CandidateStatus, studio } from "./api";
 import { useAction, useLoad } from "./hooks";
 
 const PAGE_SIZE = 50;
 const BATCH = 10;
-const SCORE_LABELS: Record<string, string> = {
-  decoys: "Decoys",
-  red_herrings: "Red herrings",
-  difficulty: "Difficulty spread",
-  topical_mix: "Topical mix",
-  freshness: "Freshness",
+
+const STATUSES: Record<CandidateStatus, string> = {
+  pending: "Waiting for review",
+  approved: "Approved",
+  rejected: "Rejected",
+};
+const ACTIONS: Record<Candidate["play"], string> = {
+  not_started: "Play",
+  playing: "Continue playing",
+  finished: "See answers",
 };
 
 export default function Games() {
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("status");
+  const status = asked && asked in STATUSES ? (asked as CandidateStatus) : "pending";
   const [offset, setOffset] = useState(0);
-  const { data, error, reload } = useLoad(() => studio.candidates({ offset }), [offset]);
+  const { data, error, reload } = useLoad(
+    () => studio.candidates(status, offset),
+    [status, offset],
+  );
   const [message, setMessage] = useState("");
   const { busy, error: failed, run } = useAction();
   const mounted = useRef(true);
@@ -45,90 +57,65 @@ export default function Games() {
   return (
     <>
       <h1>Games</h1>
-      <p>Generated games waiting for review, best score first. Answers stay hidden until opened.</p>
-      <div className="row">
-        <button disabled={busy} onClick={generate}>
+      <p>Play a game without seeing its answers, then approve or reject it. The best come first.</p>
+      <div>
+        <Button variant="primary" disabled={busy} onClick={generate}>
           {busy ? "Generating…" : `Generate ${BATCH} games`}
-        </button>
+        </Button>
       </div>
       <p role="status">{message}</p>
-      {(failed || error) && <p role="alert">{failed || error}</p>}
-      {data?.items.map((c) => (
-        <CandidateCard key={c.id} candidate={c} />
-      ))}
+      {(failed || error) && <Alert>{failed || error}</Alert>}
+      <Field label="Show" className="max-w-60">
+        <select
+          className={inputClass}
+          value={status}
+          onChange={(e) => {
+            setOffset(0);
+            setParams({ status: e.target.value });
+          }}
+        >
+          {Object.entries(STATUSES).map(([value, text]) => (
+            <option key={value} value={value}>
+              {text}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <ul className="grid gap-2">
+        {data?.items.map((c) => (
+          <li key={c.id}>
+            <Card className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold">Game {c.id}</span>
+              <Link
+                to={`/studio/games/${c.id}`}
+                className={linkClass}
+                aria-label={`${ACTIONS[c.play]}: game ${c.id}`}
+              >
+                {ACTIONS[c.play]}
+              </Link>
+            </Card>
+          </li>
+        ))}
+      </ul>
       {data && (
-        <div className="row">
-          <span className="grow">{data.total === 0 ? "No games yet." : `${data.total} games`}</span>
-          <button
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`grow ${mutedClass}`}>
+            {data.total === 0 ? "No games yet." : `${data.total} games`}
+          </span>
+          <Button
             disabled={offset === 0}
             onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
           >
             Previous
-          </button>
-          <button
+          </Button>
+          <Button
             disabled={offset + PAGE_SIZE >= data.total}
             onClick={() => setOffset(offset + PAGE_SIZE)}
           >
             Next
-          </button>
+          </Button>
         </div>
       )}
     </>
-  );
-}
-
-function CandidateCard({ candidate }: { candidate: Candidate }) {
-  const { game } = candidate;
-  return (
-    <section>
-      <h2>
-        Game {candidate.id}: {Math.round(candidate.score)} points
-      </h2>
-      <ul className="board">
-        {boardOrder(game).map((word) => (
-          <li key={word.word_id}>{word.text}</li>
-        ))}
-      </ul>
-      <details>
-        <summary>Show answers</summary>
-        <Answers game={game} />
-      </details>
-    </section>
-  );
-}
-
-/** A fixed order that doesn't give the groups away, as ids follow entry order. */
-function boardOrder(game: Game) {
-  const key = (id: number) => Math.imul(id, 2654435761) >>> 0;
-  return game.groups
-    .flatMap((group) => group.words)
-    .sort((a, b) => key(a.word_id) - key(b.word_id));
-}
-
-function Answers({ game }: { game: Game }) {
-  return (
-    <ul>
-      {game.groups.map((group) => (
-        <li key={group.category_id}>
-          <strong>{group.name}</strong> ({DIFFICULTIES[group.difficulty]}
-          {group.is_topical && ", topical"}): {group.words.map((w) => w.text).join(", ")}
-        </li>
-      ))}
-      {game.decoys.map((d) => (
-        <li key={d.word}>
-          Decoy: {d.word} also fits {d.also_fits.join(", ")}
-        </li>
-      ))}
-      {game.red_herrings.map((h) => (
-        <li key={h.name}>
-          Red herring: {h.words.join(", ")} all fit {h.name}
-        </li>
-      ))}
-      <li>
-        {Object.entries(game.scores)
-          .map(([name, points]) => `${SCORE_LABELS[name] ?? name} ${points}`)
-          .join(", ")}
-      </li>
-    </ul>
   );
 }

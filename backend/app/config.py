@@ -1,3 +1,4 @@
+import ipaddress
 import os
 import re
 import tomllib
@@ -25,10 +26,20 @@ class Settings(BaseSettings):
     # Header holding the real client IP, set only behind a proxy that overwrites
     # it (e.g. Fly-Client-IP). Otherwise clients could spoof their address.
     client_ip_header: str = ""
+    # Behind a CDN (Cloudflare in front of Fly), the proxy sees the CDN's address,
+    # and the CDN puts the client's in this header (e.g. CF-Connecting-IP). It's
+    # trusted only when the request came from one of the CDN's ranges, given as
+    # comma-separated CIDRs, so clients that bypass the CDN can't spoof it.
+    cdn_ip_header: str = ""
+    cdn_ip_ranges: str = ""
 
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def cdn_networks(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+        return [ipaddress.ip_network(r.strip()) for r in self.cdn_ip_ranges.split(",") if r.strip()]
 
     @model_validator(mode="after")
     def check_email(self):
@@ -36,6 +47,10 @@ class Settings(BaseSettings):
             raise ValueError("EMAIL_BACKEND=console would write login codes to production logs")
         if self.email_backend == "resend" and not self.resend_api_key:
             raise ValueError("EMAIL_BACKEND=resend needs RESEND_API_KEY")
+        if bool(self.cdn_ip_header) != bool(self.cdn_networks):
+            raise ValueError("CDN_IP_HEADER and CDN_IP_RANGES must be set together")
+        if self.cdn_ip_header and not self.client_ip_header:
+            raise ValueError("CDN_IP_HEADER needs CLIENT_IP_HEADER, to see the CDN's address")
         return self
 
 
@@ -81,10 +96,24 @@ def load_topics(settings: Settings) -> list[Topic]:
             )
         )
 
+    if settings.is_production:
+        for topic in topics:
+            check_production_topic(topic)
+
     urls = [t.database_url for t in topics]
     if len(urls) != len(set(urls)):
         raise ValueError("Two topics share a database")
     return topics
+
+
+def check_production_topic(topic: Topic) -> None:
+    """Stops a deployment that still has development or placeholder values."""
+    for origin in topic.origins:
+        if not origin.startswith("https://") or "localhost" in origin:
+            raise ValueError(f"Topic {topic.slug!r}: origin {origin!r} must be an https address")
+    for value in (topic.email_from, *topic.origins):
+        if re.search(r"\.example\b", value):
+            raise ValueError(f"Topic {topic.slug!r} still has a placeholder: {value!r}")
 
 
 @lru_cache

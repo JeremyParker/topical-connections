@@ -1,0 +1,49 @@
+# Parked until there are live users: see "Later: a staging copy" in DEPLOY.md.
+# The API's staging app on Fly. Deploy from backend/ with:
+#   fly deploy --config fly.staging.toml
+# Secrets (SECRET_KEY, RESEND_API_KEY, DATABASE_URL_MUSIC) are set with
+# "fly secrets set" and never kept here. See DEPLOY.md.
+
+app = "fourfour-api-staging"
+primary_region = "lhr" # London, next to Neon's aws-eu-west-2
+
+[deploy]
+  # Runs on a temporary machine before the new version starts. A failed
+  # migration stops the deploy, and the old version keeps running.
+  release_command = "python -m app.cli migrate"
+
+[env]
+  ENVIRONMENT = "production" # staging runs exactly as production does
+  EMAIL_BACKEND = "resend"
+  TOPICS_FILE = "/srv/topics.staging.toml"
+  # Fly's proxy puts the address it sees here. With Cloudflare in front, that's
+  # Cloudflare's address, and Cloudflare puts the real one in CF-Connecting-IP.
+  CLIENT_IP_HEADER = "Fly-Client-IP"
+  CDN_IP_HEADER = "CF-Connecting-IP"
+  # From https://www.cloudflare.com/ips/ (checked November 2026). Update if they change.
+  CDN_IP_RANGES = "173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  # Sleeps when idle and wakes on the next request, in about a second. Most
+  # traffic is today's game, which Cloudflare serves without waking it.
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 50
+    hard_limit = 100
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz" # doesn't touch the database, so it won't wake Neon
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

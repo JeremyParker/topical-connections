@@ -10,6 +10,7 @@ export type Category = {
   is_topical: boolean;
   word_count: number;
 };
+export type CategoryItem = Category & { words: string[] };
 export type CategoryFields = Pick<Category, "name" | "notes" | "difficulty" | "is_topical">;
 export type LinkFields = { difficulty_override: number | null; example_sentence: string | null };
 export type CategoryWord = LinkFields & {
@@ -54,7 +55,37 @@ export type Game = {
   decoys: { word: string; also_fits: string[] }[];
   red_herrings: { name: string; words: string[] }[];
 };
-export type Candidate = { id: number; score: number; created_at: string; game: Game };
+export type CandidateStatus = "pending" | "approved" | "rejected";
+export type Candidate = {
+  id: number;
+  status: CandidateStatus;
+  created_at: string;
+  play: "not_started" | "playing" | "finished";
+};
+export type CandidateDetail = {
+  id: number;
+  status: CandidateStatus;
+  board: { word_id: number; text: string }[];
+  solved: Game["groups"];
+  guesses: { words: string[]; result: "correct" | "one_away" | "wrong" }[];
+  mistakes: number;
+  max_mistakes: number;
+  won: boolean;
+  answers: {
+    game: Game;
+    score: number;
+    problems: string[];
+    reviews: { reviewer: string; verdict: "approve" | "reject"; feedback: string | null }[];
+  } | null;
+};
+export type ScheduledGame = {
+  id: number;
+  candidate_id: number | null;
+  serve_date: string | null;
+  can_change: boolean;
+  game: Game;
+};
+export type Schedule = { today: string; games: ScheduledGame[] };
 export type Job = {
   id: number;
   status: "queued" | "running" | "done" | "failed";
@@ -68,6 +99,8 @@ export type ListParams = { search?: string; only?: string; offset?: number };
 export const DIFFICULTIES = ["Easy", "Medium", "Hard", "Very hard"];
 export const MAX_BULK_WORDS = 200;
 export const MAX_WORD_LENGTH = 50;
+export const MAX_CATEGORY_LENGTH = 256;
+export const WORDS_PER_GROUP = 4;
 
 function query({ search, only, offset }: ListParams): string {
   const params = new URLSearchParams();
@@ -87,7 +120,7 @@ export const studio = {
   deleteWord: (id: number) => call<void>("DELETE", `/studio/words/${id}`),
 
   categories: (params: ListParams) =>
-    call<Page<Category>>("GET", `/studio/categories${query(params)}`),
+    call<Page<CategoryItem>>("GET", `/studio/categories${query(params)}`),
   category: (id: number) => call<CategoryDetail>("GET", `/studio/categories/${id}`),
   createCategory: (fields: CategoryFields) => call<Created>("POST", "/studio/categories", fields),
   updateCategory: (id: number, fields: Partial<CategoryFields>) =>
@@ -104,7 +137,21 @@ export const studio = {
 
   generate: (count: number) => call<Job>("POST", "/studio/jobs", { count }),
   job: (id: number) => call<Job>("GET", `/studio/jobs/${id}`),
-  candidates: (params: ListParams) =>
-    call<Page<Candidate>>("GET", `/studio/candidates${query(params)}`),
+  candidates: (status: CandidateStatus, offset: number) =>
+    call<Page<Candidate>>("GET", `/studio/candidates?status=${status}&offset=${offset}`),
+  candidate: (id: number) => call<CandidateDetail>("GET", `/studio/candidates/${id}`),
+  guess: (id: number, word_ids: number[]) =>
+    call<CandidateDetail>("POST", `/studio/candidates/${id}/guesses`, { word_ids }),
+  giveUp: (id: number) => call<CandidateDetail>("POST", `/studio/candidates/${id}/give-up`),
+  review: (id: number, verdict: "approve" | "reject", feedback: string) =>
+    call<CandidateDetail>("POST", `/studio/candidates/${id}/review`, { verdict, feedback }),
+  reopen: (id: number) => call<CandidateDetail>("POST", `/studio/candidates/${id}/reopen`),
+
+  schedule: () => call<Schedule>("GET", "/studio/schedule"),
+  setDate: (id: number, serve_date: string | null) =>
+    call<void>("PUT", `/studio/schedule/${id}`, { serve_date }),
+  setNextDate: (id: number) => call<void>("POST", `/studio/schedule/${id}/next-date`),
+  withdraw: (id: number) => call<void>("DELETE", `/studio/schedule/${id}`),
+
   suggestions: () => call<Suggestions>("GET", "/studio/suggestions"),
 };

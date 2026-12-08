@@ -1,10 +1,10 @@
-"""Generating candidate games, and listing them for contributors."""
+"""Generating candidate games."""
 
 import logging
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session as DbSession
@@ -45,19 +45,6 @@ class JobOut(BaseModel):
     error: str | None
 
 
-class CandidateOut(BaseModel):
-    id: int
-    score: float
-    status: str
-    created_at: datetime
-    game: dict[str, Any]
-
-
-class CandidatePage(BaseModel):
-    total: int
-    items: list[CandidateOut]
-
-
 class CategoryLink(BaseModel):
     id: int
     name: str
@@ -90,11 +77,16 @@ def load_graph(db: DbSession) -> g.Graph:
     )
 
 
-def next_free_date(db: DbSession, today: date) -> date:
+def today() -> date:
+    """Games change at midnight UTC."""
+    return datetime.now(UTC).date()
+
+
+def next_free_date(db: DbSession, after: date) -> date:
     taken = set(
-        db.scalars(select(PublishedGame.serve_date).where(PublishedGame.serve_date > today))
+        db.scalars(select(PublishedGame.serve_date).where(PublishedGame.serve_date > after))
     )
-    day = today + timedelta(days=1)
+    day = after + timedelta(days=1)
     while day in taken:
         day += timedelta(days=1)
     return day
@@ -122,7 +114,7 @@ def run_generation(sessions: sessionmaker[DbSession], job_id: int) -> None:
             db.commit()
 
             graph = load_graph(db)
-            history = load_history(db, next_free_date(db, datetime.now(UTC).date()))
+            history = load_history(db, next_free_date(db, today()))
             avoid = {word_ids(game) for game in db.scalars(select(Candidate.game))}
             # Don't hold a connection while computing
             db.rollback()
@@ -190,26 +182,6 @@ def get_job(job_id: Id, db: Db) -> JobOut:
         out.status = "failed"
         out.error = "The job was interrupted."
     return out
-
-
-@router.get("/candidates")
-def list_candidates(
-    db: Db,
-    status: Literal["pending", "approved", "rejected"] = "pending",
-    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
-) -> CandidatePage:
-    where = Candidate.status == status
-    rows = db.scalars(
-        select(Candidate)
-        .where(where)
-        .order_by(Candidate.score.desc(), Candidate.id)
-        .offset(offset)
-        .limit(50)
-    )
-    return CandidatePage(
-        total=db.scalar(select(func.count()).select_from(Candidate).where(where)),
-        items=[CandidateOut.model_validate(c, from_attributes=True) for c in rows],
-    )
 
 
 @router.get("/suggestions")

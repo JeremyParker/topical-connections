@@ -48,9 +48,12 @@ class User(Created, Base):
     __tablename__ = "users"
     __table_args__ = (CheckConstraint("role IN ('player', 'contributor', 'admin')", name="role"),)
 
-    email: Mapped[str] = mapped_column(String(320), unique=True)  # stored lowercase
+    # Stored lowercase. Empty for anonymous players, who are known only by their cookie.
+    email: Mapped[str | None] = mapped_column(String(320), unique=True)
     display_name: Mapped[str | None] = mapped_column(String(50))  # shown in game credits
     role: Mapped[str] = mapped_column(String(20), server_default="player")
+    # Where an anonymous player was created, to rate-limit creating them.
+    ip_hash: Mapped[str | None] = mapped_column(String(64), index=True)
 
 
 class LoginCode(Created, Base):
@@ -87,7 +90,7 @@ class Word(Created, Base):
         ),
     )
 
-    text: Mapped[str] = mapped_column(String(50))  # keeps its original capitalization
+    text: Mapped[str] = mapped_column(String(50))  # stored lowercase
     deleted_at: Mapped[datetime | None]
 
 
@@ -103,7 +106,7 @@ class Category(Created, Base):
         ),
     )
 
-    name: Mapped[str] = mapped_column(String(256))
+    name: Mapped[str] = mapped_column(String(256))  # stored lowercase
     notes: Mapped[str | None]
     difficulty: Mapped[int]
     # Whether a word is topical is derived: it has a link to a topical category.
@@ -180,6 +183,18 @@ class Candidate(Created, Base):
     score: Mapped[float]
     status: Mapped[str] = mapped_column(String(20), server_default="pending", index=True)
     job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"))
+
+
+class ReviewPlay(Created, Base):
+    """A reviewer's attempt at a candidate, before they see its answers."""
+
+    __tablename__ = "review_plays"
+    __table_args__ = (UniqueConstraint("candidate_id", "user_id"),)
+
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    guesses: Mapped[list[Any]] = mapped_column(server_default=text("'[]'::jsonb"))
+    gave_up: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 class Review(Created, Base):

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Alert, Button, inputClass } from "../ui";
 import { type LinkFields, studio } from "./api";
 import { DifficultySelect } from "./CategoryForm";
 import { useAction } from "./hooks";
@@ -11,7 +12,7 @@ type Props = {
   onChange: () => Promise<unknown>;
 };
 
-/** Table cells for editing one word's membership of one category. */
+/** The controls of a list row, for editing one word's membership of one category. */
 export default function LinkEditor({ linkId, name, fields, inherited, onChange }: Props) {
   const saved = fields.example_sentence ?? "";
   const [example, setExample] = useState(saved);
@@ -21,18 +22,19 @@ export default function LinkEditor({ linkId, name, fields, inherited, onChange }
 
   return (
     <>
-      <td>
+      <div>
         <DifficultySelect
           label={`Difficulty of ${name}`}
           value={fields.difficulty_override}
           inherited={inherited}
           onChange={(value) => save(studio.updateLink(linkId, { difficulty_override: value }))}
         />
-      </td>
-      <td>
+      </div>
+      <div>
         <input
+          className={inputClass}
           aria-label={`Example sentence for ${name}`}
-          placeholder="Optional"
+          placeholder="Example sentence (optional)"
           maxLength={2000}
           value={example}
           onChange={(e) => setExample(e.target.value)}
@@ -42,17 +44,20 @@ export default function LinkEditor({ linkId, name, fields, inherited, onChange }
             }
           }}
         />
-        {error && <p role="alert">{error}</p>}
-      </td>
-      <td>
-        <button
+        {error && <Alert>{error}</Alert>}
+      </div>
+      <div>
+        <Button
           disabled={busy}
           aria-label={`Remove ${name}`}
           onClick={() => save(studio.deleteLink(linkId))}
         >
           Remove
-        </button>
-      </td>
+        </Button>
+      </div>
     </>
   );
 }
+
+export const linkRowClass =
+  "grid items-start gap-2 border-t border-stone-300 py-3 first:border-t-0 sm:grid-cols-[1fr_10rem_1fr_auto] sm:gap-4 dark:border-stone-700";
