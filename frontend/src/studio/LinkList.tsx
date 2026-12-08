@@ -51,8 +51,7 @@ export default function LinkList({ rows, added, onChange }: Props) {
   const focusNext = useRef<{ linkId: number; on: "pencil" | "field" } | null>(null);
 
   const current = rows.find((r) => r.linkId === editing);
-  const values: Draft | undefined =
-    draft ?? (current && { ...current.fields, name: current.name });
+  const values: Draft | undefined = draft ?? (current && { ...current.fields, name: current.name });
   const renamed = !!current && !!draft && normalize(draft.name) !== normalize(current.name);
 
   function changes(): Partial<LinkFields> {
