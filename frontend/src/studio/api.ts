@@ -136,7 +136,6 @@ export const studio = {
     call<CandidateDetail>("POST", `/studio/candidates/${id}/play`, { guesses, gave_up }),
   review: (id: number, verdict: "approve" | "reject", feedback: string) =>
     call<CandidateDetail>("POST", `/studio/candidates/${id}/review`, { verdict, feedback }),
-  reopen: (id: number) => call<CandidateDetail>("POST", `/studio/candidates/${id}/reopen`),
 
   schedule: () => call<Schedule>("GET", "/studio/schedule"),
   setDate: (id: number, serve_date: string | null) =>

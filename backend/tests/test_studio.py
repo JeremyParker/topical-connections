@@ -71,7 +71,6 @@ ROUTES = [
     ("GET", "/candidates/1"),
     ("POST", "/candidates/1/play"),
     ("POST", "/candidates/1/review"),
-    ("POST", "/candidates/1/reopen"),
     ("GET", "/schedule"),
     ("PUT", "/schedule/1"),
     ("POST", "/schedule/1/next-date"),

@@ -227,13 +227,6 @@ function Finished({ data, played, answers, topic, busy, act, reload }: FinishedP
           </Link>
         </p>
       )}
-      {data.status === "rejected" && (
-        <div>
-          <Button disabled={busy} onClick={() => act(() => studio.reopen(data.id))}>
-            Reconsider
-          </Button>
-        </div>
-      )}
       {data.status !== "pending" && <NextGame />}
     </>
   );
