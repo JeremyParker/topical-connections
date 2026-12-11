@@ -16,6 +16,7 @@ SERVER_URL = make_url(
     os.environ.get("TEST_SERVER_URL", "postgresql+psycopg://dev:dev@localhost:5433/postgres")
 )
 SLUGS = ("music", "biology")
+RECENT_GAMES = 3  # small, so that a few games are enough to test with
 
 
 class FakeMailer:
@@ -48,6 +49,9 @@ topical_label = "is about {slug}"
 email_from = "login@{slug}.test"
 database_url_env = "TEST_DATABASE_URL_{slug.upper()}"
 origins = ["https://{slug}.test"]
+
+[{slug}.generator]
+recent_games = {RECENT_GAMES}
 """
     path = tmp_path_factory.mktemp("config") / "topics.toml"
     path.write_text(toml)

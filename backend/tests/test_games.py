@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 from app import games
 from app.models import Candidate, GameEntry, Link, PublishedGame, User, Word
 
+from .conftest import RECENT_GAMES
 from .test_auth import sign_in
 from .test_studio import API, add_category, add_words, ok, studio  # noqa: F401
 
@@ -76,13 +77,13 @@ def test_reviewers_get_games_that_share_no_meaning(filled, reviewer_two, music_d
 
 def test_rejected_meanings_are_free_again(filled, music_db):
     next_game(filled)
-    history = games.load_history(music_db, games.today())
+    history = games.load_history(music_db, RECENT_GAMES)
     [saved] = candidates(music_db)
     assert all(history.is_blocked(w, c) for w, c in meanings(saved))
 
     music_db.execute(update(Candidate).values(status="rejected"))
     music_db.commit()
-    history = games.load_history(music_db, games.today())
+    history = games.load_history(music_db, RECENT_GAMES)
     assert not any(history.is_blocked(w, c) for w, c in meanings(saved))
 
 
@@ -128,12 +129,41 @@ def test_published_meanings_are_not_reused(filled, music_db):
     assert used and not used & {x.id for x in links}
 
 
-def test_next_free_date(filled, music_db):
+def test_history_follows_the_queue(filled, music_db):
+    """Scheduled games by date, then unscheduled ones in order of approval,
+    then games waiting for review. The new game goes after them all."""
+    links = music_db.scalars(select(Link).order_by(Link.id).limit(4)).all()
+    later, sooner, unscheduled, pending = ((x.word_id, x.category_id) for x in links)
     today = datetime.now(UTC).date()
-    for days in (0, 1, 2, 4):
-        music_db.add(PublishedGame(snapshot={}, serve_date=today + timedelta(days=days)))
-    music_db.flush()
-    assert games.next_free_date(music_db, today) == today + timedelta(days=3)
+    for link, day in zip(
+        links[:3], (today + timedelta(days=5), today + timedelta(days=1), None), strict=True
+    ):
+        game = PublishedGame(snapshot={}, serve_date=day)
+        music_db.add(game)
+        music_db.flush()
+        music_db.add(
+            GameEntry(
+                game_id=game.id,
+                link_id=link.id,
+                word_id=link.word_id,
+                category_id=link.category_id,
+            )
+        )
+    words = [{"word_id": pending[0], "link_id": links[3].id, "text": "x"}]
+    game = {"groups": [{"category_id": pending[1], "name": "x", "words": words}]}
+    music_db.add(Candidate(game=game, score=0, algorithm="sampling-v1"))
+    music_db.commit()
+
+    def blocked(recent):
+        history = games.load_history(music_db, recent)
+        meanings = (sooner, later, unscheduled, pending)
+        return [name for name, m in zip("SLUP", meanings, strict=True) if history.is_blocked(*m)]
+
+    assert blocked(1) == ["P"]
+    assert blocked(2) == ["U", "P"]
+    assert blocked(3) == ["L", "U", "P"]
+    assert blocked(4) == ["S", "L", "U", "P"]
+    assert blocked(0) == []
 
 
 def test_suggestions(studio):  # noqa: F811

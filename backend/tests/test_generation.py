@@ -77,11 +77,22 @@ def test_generator_table_is_read(stubs):
         ({"algorithms": {"sampling-v1": 1}, "experiment": ""}, "must be a name"),
         ({"experiment": "exp"}, "needs the algorithms"),
         ({"algorithms": {"sampling-v1": 1}, "algorithm": "x"}, "unknown generator settings"),
+        ({"recent_games": -1}, "recent_games must be a whole number"),
+        ({"recent_games": 2.5}, "recent_games must be a whole number"),
+        ({"recent_games": "10"}, "recent_games must be a whole number"),
+        ({"recent_games": True}, "recent_games must be a whole number"),
     ],
 )
 def test_bad_generator_config_stops_startup(raw, message):
     with pytest.raises(ValueError, match=message):
         load_generator("music", raw)
+
+
+def test_recent_games_can_be_set_alone(stubs):
+    assert load_generator("music", {"recent_games": 0}) == GeneratorConfig(recent_games=0)
+    assert GeneratorConfig().recent_games == 30
+    loaded = load_generator("music", {"algorithms": {"stub-a": 1}, "recent_games": 7})
+    assert loaded == GeneratorConfig((("stub-a", 1.0),), None, 7)
 
 
 def test_duplicate_algorithm_names_are_refused():
@@ -163,7 +174,8 @@ def configured(app, settings, mailer, tmp_path, stubs):
         toml = settings.topics_file.read_text()
         for slug, algorithms_ in tables.items():
             weights = ", ".join(f'"{name}" = {w}' for name, w in algorithms_.items())
-            toml += f"\n[{slug}.generator]\nalgorithms = {{ {weights} }}\n"
+            table = f"[{slug}.generator]\n"
+            toml = toml.replace(table, f"{table}algorithms = {{ {weights} }}\n")
         path = tmp_path / "topics.toml"
         path.write_text(toml)
         custom = create_app(settings.model_copy(update={"topics_file": path}), mailer)
@@ -206,7 +218,10 @@ def test_each_topic_uses_its_own_algorithms(configured):
 
 
 def test_config_is_checked_at_startup(settings, tmp_path, stubs):
-    toml = settings.topics_file.read_text() + '\n[music.generator]\nalgorithms = { "nope" = 1 }\n'
+    table = "[music.generator]\n"
+    toml = settings.topics_file.read_text().replace(
+        table, f'{table}algorithms = {{ "nope" = 1 }}\n'
+    )
     path = tmp_path / "topics.toml"
     path.write_text(toml)
     with pytest.raises(ValueError, match="Topic 'music': unknown generation algorithm 'nope'"):

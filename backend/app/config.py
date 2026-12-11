@@ -62,6 +62,9 @@ class GeneratorConfig:
     algorithms: tuple[tuple[str, float], ...] = ((algorithms.DEFAULT, 1.0),)
     # The A/B test that chooses instead, from the same algorithms, when there's a client
     experiment: str | None = None
+    # A meaning in any of the last this many games in the queue can't be used again.
+    # Small word graphs need a small number.
+    recent_games: int = 30
 
 
 @dataclass(frozen=True)
@@ -121,12 +124,20 @@ def load_topics(settings: Settings) -> list[Topic]:
 def load_generator(slug: str, raw: object) -> GeneratorConfig:
     if not isinstance(raw, dict):
         raise ValueError(f"Topic {slug!r}: generator must be a table")
-    if unknown := set(raw) - {"algorithms", "experiment"}:
+    if unknown := set(raw) - {"algorithms", "experiment", "recent_games"}:
         raise ValueError(f"Topic {slug!r}: unknown generator settings {sorted(unknown)}")
+    config = GeneratorConfig()
+
+    recent = raw.get("recent_games", config.recent_games)
+    if isinstance(recent, bool) or not isinstance(recent, int) or recent < 0:
+        raise ValueError(
+            f"Topic {slug!r}: generator.recent_games must be a whole number, 0 or more"
+        )
+
     if "algorithms" not in raw:
         if "experiment" in raw:
             raise ValueError(f"Topic {slug!r}: an experiment needs the algorithms it chooses from")
-        return GeneratorConfig()
+        return GeneratorConfig(recent_games=recent)
     weights = raw["algorithms"]
     if not isinstance(weights, dict) or not weights:
         raise ValueError(f"Topic {slug!r}: generator.algorithms needs at least one algorithm")
@@ -138,7 +149,7 @@ def load_generator(slug: str, raw: object) -> GeneratorConfig:
     experiment = raw.get("experiment")
     if experiment is not None and (not isinstance(experiment, str) or not experiment):
         raise ValueError(f"Topic {slug!r}: generator.experiment must be a name")
-    return GeneratorConfig(tuple((n, float(w)) for n, w in weights.items()), experiment)
+    return GeneratorConfig(tuple((n, float(w)) for n, w in weights.items()), experiment, recent)
 
 
 def check_production_topic(topic: Topic) -> None:

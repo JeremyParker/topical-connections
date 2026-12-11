@@ -15,6 +15,11 @@
 #   # The weights are used when the app has no experiment service, or the
 #   # service fails or names an algorithm not listed here.
 #   experiment = "music-generator"
+#
+#   # A meaning used in any of the last this many games in the queue (scheduled,
+#   # approved or waiting for review) can't be used again. Default 30. Keep it
+#   # small while the word graph is small, and raise it as content grows.
+#   recent_games = 30
 
 [music]
 name = "FourFour"

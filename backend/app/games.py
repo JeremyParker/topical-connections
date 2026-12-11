@@ -1,7 +1,7 @@
 """Generating candidate games, one at a time for each reviewer."""
 
 import logging
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -73,29 +73,37 @@ def today() -> date:
     return datetime.now(UTC).date()
 
 
-def next_free_date(db: DbSession, after: date) -> date:
-    taken = set(
-        db.scalars(select(PublishedGame.serve_date).where(PublishedGame.serve_date > after))
-    )
-    day = after + timedelta(days=1)
-    while day in taken:
-        day += timedelta(days=1)
-    return day
-
-
-def load_history(db: DbSession, on: date, *, pending: bool = True) -> History:
-    """Meanings used by approved games, and by games waiting for review unless
-    `pending` is false. Waiting games count as served on the day `on`."""
-    rows = db.execute(
-        select(GameEntry.word_id, GameEntry.category_id, PublishedGame.serve_date).join(
-            PublishedGame, PublishedGame.id == GameEntry.game_id
+def load_history(db: DbSession, recent_games: int) -> History:
+    """Meanings used by approved games and by games waiting for review, as seen
+    from the end of the queue, where a new game goes.
+    The queue is scheduled games by date, then unscheduled ones in order of
+    approval, then games waiting for review in the order they were made."""
+    queue: list[list[tuple[int, int]]] = []
+    published = db.scalars(
+        select(PublishedGame.id).order_by(
+            PublishedGame.serve_date.is_(None), PublishedGame.serve_date, PublishedGame.id
         )
-    )
-    uses = [Use(*row) for row in rows]
-    if pending:
-        for game in db.scalars(select(Candidate.game).where(Candidate.status == "pending")):
-            uses += [Use(word, category, None) for word, category in meanings(game)]
-    return History(uses, on)
+    ).all()
+    entries: dict[int, list[tuple[int, int]]] = {game_id: [] for game_id in published}
+    for game_id, word_id, category_id in db.execute(
+        select(GameEntry.game_id, GameEntry.word_id, GameEntry.category_id)
+    ):
+        entries[game_id].append((word_id, category_id))
+    queue += [entries[game_id] for game_id in published]
+    queue += [
+        meanings(game)
+        for game in db.scalars(
+            select(Candidate.game)
+            .where(Candidate.status == "pending")
+            .order_by(Candidate.created_at, Candidate.id)
+        )
+    ]
+    uses = [
+        Use(word, category, len(queue) - i)
+        for i, game in enumerate(queue)
+        for word, category in game
+    ]
+    return History(uses, recent_games)
 
 
 def meanings(game: dict[str, Any]) -> list[tuple[int, int]]:
@@ -124,7 +132,7 @@ def next_candidate(db: Db, user: Contributor, topic: CurrentTopic, selector: Sel
         return NextOut(candidate_id=waiting, problem=None)
 
     graph = load_graph(db)
-    history = load_history(db, next_free_date(db, today()))
+    history = load_history(db, topic.generator.recent_games)
     avoid = {word_ids(game) for game in db.scalars(select(Candidate.game))}
     name = selector.choose(SelectionContext(topic, user.id))
     result = algorithms.get(name).generate(graph, history, 1, avoid=avoid)
