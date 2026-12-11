@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import func, select, update
 
 from app.games import load_history, today
-from app.models import Candidate, GameEntry, Link, PublishedGame, Review, ReviewPlay
+from app.models import Candidate, GameEntry, Link, PublishedGame, ReviewPlay
 
 from .conftest import RECENT_GAMES
 from .test_games import filled, next_game, reviewer_two  # noqa: F401
@@ -152,30 +152,12 @@ def test_parallel_approvals_publish_once(filled, game, music_db):  # noqa: F811
     assert music_db.scalar(select(func.count()).select_from(PublishedGame)) == 1
 
 
-def test_rejecting_and_reopening(filled, game, music_db):  # noqa: F811
-    assert filled.post(url(game, "/reopen")).status_code == 409
-    give_up(filled, game)
-    assert ok(decide(filled, game, "reject", feedback="Dull"))["status"] == "rejected"
-    rejected = ok(filled.get(f"{API}/candidates", params={"status": "rejected"}))
-    assert [c["id"] for c in rejected["items"]] == [game.id]
-    assert ok(filled.post(url(game, "/reopen")))["status"] == "pending"
-    assert decide(filled, game).is_success
-    assert music_db.scalars(select(Review)).one().verdict == "approve"
-
-
-def test_reopened_games_go_to_whoever_reopened_them(filled, reviewer_two, game):  # noqa: F811
-    give_up(filled, game)
-    ok(decide(filled, game, "reject"))
-    ok(reviewer_two.post(url(game, "/reopen")))
-    assert next_game(reviewer_two)["candidate_id"] == game.id
-    assert ok(filled.get(f"{API}/candidates"))["items"] == []
-
-
-def test_stale_reopened_game_is_spaced_out_when_scheduled(filled, game, music_db):  # noqa: F811
-    """A reopened game can go stale, when another game uses one of its meanings
+def test_stale_withdrawn_game_is_spaced_out_when_scheduled(filled, game, music_db):  # noqa: F811
+    """A withdrawn game can go stale, when another game uses one of its meanings
     meanwhile. Approval allows it, and scheduling keeps the two apart."""
     give_up(filled, game)
-    ok(decide(filled, game, "reject"))
+    ok(decide(filled, game))
+    ok(filled.delete(f"{API}/schedule/{music_db.scalar(select(PublishedGame.id))}"))
     group = game.game["groups"][0]
     word = group["words"][0]
     other = PublishedGame(snapshot={}, serve_date=day(1))
@@ -191,7 +173,6 @@ def test_stale_reopened_game_is_spaced_out_when_scheduled(filled, game, music_db
     )
     music_db.commit()
     fill_days(music_db, day(2), day(3), day(4))
-    ok(filled.post(url(game, "/reopen")))
     assert decide(filled, game).is_success
 
     music_db.rollback()

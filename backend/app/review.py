@@ -124,7 +124,7 @@ def board(candidate: Candidate) -> list[dict[str, Any]]:
 
 def recheck(graph: Graph, game: dict[str, Any]) -> list[str]:
     """Why the game would now be wrong to publish, after edits to the graph since
-    it was made. Reopened and withdrawn games can be reviewed long after."""
+    it was made. Withdrawn games can be reviewed long after."""
     links = {link.id for link in graph.links}
     problems = [
         f"{word['text'].upper()} is no longer in {group['name'].upper()}."
@@ -306,15 +306,3 @@ def publish(db: DbSession, candidate: Candidate) -> None:
                     category_id=group["category_id"],
                 )
             )
-
-
-@router.post("/{candidate_id}/reopen")
-def reopen(candidate_id: Id, db: Db, user: Contributor) -> CandidateDetail:
-    """Makes a rejected game reviewable again, by whoever reopened it."""
-    candidate = get_candidate(db, candidate_id, lock=True)
-    if candidate.status != "rejected":
-        raise HTTPException(409, "Only rejected games can be reconsidered.")
-    candidate.status = "pending"
-    candidate.assigned_to = user.id
-    db.commit()
-    return detail(db, candidate, get_play(db, candidate, user))

@@ -43,3 +43,15 @@ Apparently it's OK to have 5 words in a category if 4 are in a tighter category 
 Difficulty can depend on obscurity or overlap
 There are some categories where all words are synonyms, and any one could be the category title
 We might want to link words in another way - "goes well together"
+
+Here's a potential algorithm:
+- find a category with two or three words which have > 1 meaning (sort by number, then least recently auditioned category)
+- if there are 4:
+  - that's the first category
+else:
+  - it's a decoy category
+  - include the other category from the 2 or 3 words
+  - for each of those categories C:
+    - for each of the words (W) in C find sort words by number of meanings and include the 4 top ones.
+    - with > 1 meaning in those categories and use those words
+    -
