@@ -35,7 +35,7 @@ Music game generation:
 
 
 Generator notes:
-It's OK to start with one set that has no overlap. It should be considered one level easier than the category's natural difficulty. 
+It's OK to start with one set that has no overlap. It should be considered one level easier than the category's natural difficulty.
 A word with only one meaning makes that category really easy
 It's fine if the final category is completely un-solvable
 Getting false triples and pairs in a puzzle is good
