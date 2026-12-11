@@ -9,9 +9,16 @@ type Props = {
   initial?: CategoryFields;
   submitLabel: string;
   onSubmit: (fields: CategoryFields) => Promise<unknown>;
+  onCategory?: boolean; // shown on a category surface
 };
 
-export default function CategoryForm({ topic, initial, submitLabel, onSubmit }: Props) {
+export default function CategoryForm({
+  topic,
+  initial,
+  submitLabel,
+  onSubmit,
+  onCategory = false,
+}: Props) {
   const [name, setName] = useState(initial?.name ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [difficulty, setDifficulty] = useState(initial?.difficulty ?? 1);
@@ -57,8 +64,12 @@ export default function CategoryForm({ topic, initial, submitLabel, onSubmit }: 
           onChange={(e) => setNotes(e.target.value)}
         />
       </Field>
-      {error && <Alert>{error}</Alert>}
-      <Button variant="primary" disabled={busy} className="justify-self-start">
+      {error && <Alert className={onCategory ? ALERT_ON_CATEGORY : undefined}>{error}</Alert>}
+      <Button
+        variant={onCategory ? "inverse" : "primary"}
+        disabled={busy}
+        className="justify-self-start"
+      >
         {submitLabel}
       </Button>
     </form>
@@ -89,6 +100,8 @@ export function DifficultySelect({ value, onChange, inherited, label }: SelectPr
     </select>
   );
 }
+
+export const ALERT_ON_CATEGORY = "font-semibold text-white";
 
 const TONES = ["plain", "accent", "warning", "alert"] as const;
 

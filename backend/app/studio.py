@@ -103,6 +103,7 @@ class CategoryRef(BaseModel):
     id: int
     name: str
     is_topical: bool
+    difficulty: int
 
 
 class WordOut(BaseModel):
@@ -358,7 +359,12 @@ def list_words(
         .order_by(func.lower(Category.name))
     ):
         categories[word_id].append(
-            CategoryRef(id=category.id, name=category.name, is_topical=category.is_topical)
+            CategoryRef(
+                id=category.id,
+                name=category.name,
+                is_topical=category.is_topical,
+                difficulty=category.difficulty,
+            )
         )
     return WordPage(
         total=total,

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { Alert, Button, Card, Chip, linkClass } from "../ui";
+import { Alert, Button, CategoryChip, Chip, linkClass, wordSurface } from "../ui";
 import { MAX_WORD_LENGTH, studio } from "./api";
 import { useAction, useLoad } from "./hooks";
 import ListControls, { useListParams } from "./ListControls";
@@ -28,7 +28,9 @@ export default function WordList() {
         <ul className="grid gap-2 sm:grid-cols-2">
           {data?.items.map((w) => (
             <li key={w.id} className="min-w-0">
-              <Card className="flex h-full flex-wrap content-start items-center gap-2">
+              <div
+                className={`flex h-full flex-wrap content-start items-center gap-2 rounded-lg p-4 ${wordSurface}`}
+              >
                 <Link
                   to={`/studio/words/${w.id}`}
                   className={`min-w-0 font-semibold wrap-anywhere uppercase ${linkClass}`}
@@ -36,12 +38,12 @@ export default function WordList() {
                   {w.text}
                 </Link>
                 {w.categories.map((c) => (
-                  <Chip key={c.id} tone={c.is_topical ? "accent" : "plain"} className="uppercase">
+                  <CategoryChip key={c.id} difficulty={c.difficulty}>
                     {c.name}
-                  </Chip>
+                  </CategoryChip>
                 ))}
                 {w.categories.length === 0 && <Chip tone="alert">In no categories</Chip>}
-              </Card>
+              </div>
             </li>
           ))}
         </ul>

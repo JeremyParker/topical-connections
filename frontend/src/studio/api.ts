@@ -1,6 +1,6 @@
 import { call, type DailyGame } from "../api";
 
-type CategoryRef = { id: number; name: string; is_topical: boolean };
+type CategoryRef = { id: number; name: string; is_topical: boolean; difficulty: number };
 export type Word = { id: number; text: string; is_topical: boolean; categories: CategoryRef[] };
 export type Category = {
   id: number;

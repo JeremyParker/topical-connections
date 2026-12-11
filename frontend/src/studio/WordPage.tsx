@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Topic } from "../api";
-import { Alert, Button, Chip, Disclosure, Field, inputClass, linkClass } from "../ui";
+import { Alert, Button, Chip, Disclosure, Field, inputClass, linkClass, wordSurface } from "../ui";
 import AddMeaning from "./AddMeaning";
 import { MAX_CATEGORY_LENGTH, MAX_WORD_LENGTH, studio, type WordDetail } from "./api";
 import { useAction, useLoad } from "./hooks";
@@ -13,9 +13,12 @@ export default function WordPage({ id, topic }: { id: number; topic: Topic }) {
   if (!data) return error ? <Alert>{error}</Alert> : <p>Loading…</p>;
   return (
     <>
-      <h1 className="uppercase">{data.text}</h1>
+      <section className={`grid gap-3 rounded-lg p-4 ${wordSurface}`}>
+        <h1 className="uppercase">{data.text}</h1>
+        <p>{data.is_topical ? "Topical" : "Not topical"}, based on its categories.</p>
+        <EditWord word={data} onSaved={reload} />
+      </section>
       {error && <Alert>{error}</Alert>}
-      <p>{data.is_topical ? "Topical" : "Not topical"}, based on its categories.</p>
       <AddMeaning
         word={data}
         topic={topic}
@@ -50,7 +53,6 @@ export default function WordPage({ id, topic }: { id: number; topic: Topic }) {
           ),
         }))}
       />
-      <EditWord word={data} onSaved={reload} />
     </>
   );
 }
@@ -77,7 +79,7 @@ function EditWord({ word, onSaved }: { word: WordDetail; onSaved: () => Promise<
   }
 
   return (
-    <Disclosure label="Edit word">
+    <Disclosure label="Edit word" summaryClass="text-stone-950 underline underline-offset-2">
       <form onSubmit={submit} className="grid gap-4">
         <Field label="Word or phrase">
           <input
@@ -88,12 +90,12 @@ function EditWord({ word, onSaved }: { word: WordDetail; onSaved: () => Promise<
             onChange={(e) => setText(e.target.value)}
           />
         </Field>
-        {error && <Alert>{error}</Alert>}
+        {error && <Alert className="text-red-700">{error}</Alert>}
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" disabled={busy}>
             Save word
           </Button>
-          <Button variant="danger" type="button" disabled={busy} onClick={confirmDelete}>
+          <Button variant="onColorDanger" type="button" disabled={busy} onClick={confirmDelete}>
             Delete word
           </Button>
         </div>
