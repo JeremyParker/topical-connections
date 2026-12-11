@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from . import auth, daily, games, review, schedule, studio
 from .config import Settings, get_settings, load_topics
+from .generation import ExperimentClient
 from .mailer import Mailer, make_mailer
 from .topics import CurrentTopic, TopicRegistry
 
@@ -15,9 +16,13 @@ class TopicOut(BaseModel):
     topical_label: str
 
 
-def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    mailer: Mailer | None = None,
+    experiments: ExperimentClient | None = None,
+) -> FastAPI:
     settings = settings or get_settings()
-    registry = TopicRegistry(load_topics(settings))
+    registry = TopicRegistry(load_topics(settings), experiments)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

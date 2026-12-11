@@ -5,7 +5,8 @@ from itertools import combinations, permutations
 
 import pytest
 
-from generator.generate import generate, to_json
+from generator.algorithms.sampling_v1 import generate
+from generator.generate import to_json
 from generator.graph import Category, Graph, Link
 from generator.history import LINK_MIN_GAP, History, Use
 from generator.solver import solutions

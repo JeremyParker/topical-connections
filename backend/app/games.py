@@ -1,5 +1,6 @@
 """Generating candidate games, one at a time for each reviewer."""
 
+import logging
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -8,16 +9,20 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 
+from generator import algorithms
 from generator import graph as g
-from generator.generate import generate, to_json
+from generator.generate import to_json
 from generator.history import History, Use
 from generator.suggest import suggest
 
 from .auth import Contributor, require_role
+from .generation import SelectionContext
 from .models import Candidate, Category, GameEntry, Link, PublishedGame, Word
-from .topics import Db
+from .topics import CurrentTopic, Db, Selector
 
 GENERATION_LOCK = 4445
+
+log = logging.getLogger("uvicorn.error")
 
 router = APIRouter(
     prefix="/api/{topic_slug}/studio",
@@ -103,7 +108,7 @@ def word_ids(game: dict[str, Any]) -> frozenset[int]:
 
 
 @router.post("/candidates/next")
-def next_candidate(db: Db, user: Contributor) -> NextOut:
+def next_candidate(db: Db, user: Contributor, topic: CurrentTopic, selector: Selector) -> NextOut:
     """The reviewer's oldest game waiting for review, or a new one made for them
     now, so that it avoids every meaning approved or waiting for someone else."""
     # One at a time, so that each sees the games made before it
@@ -121,12 +126,20 @@ def next_candidate(db: Db, user: Contributor) -> NextOut:
     graph = load_graph(db)
     history = load_history(db, next_free_date(db, today()))
     avoid = {word_ids(game) for game in db.scalars(select(Candidate.game))}
-    result = generate(graph, history, 1, avoid=avoid)
+    name = selector.choose(SelectionContext(topic, user.id))
+    result = algorithms.get(name).generate(graph, history, 1, avoid=avoid)
+    if not result.games and name != algorithms.DEFAULT:
+        # Don't leave reviewers waiting on an experiment
+        log.warning("%s made no game for %r; using %s", name, topic.slug, algorithms.DEFAULT)
+        name = algorithms.DEFAULT
+        result = algorithms.get(name).generate(graph, history, 1, avoid=avoid)
     if not result.games:
         db.commit()
         return NextOut(candidate_id=None, problem=result.problem or "No game could be made.")
     game = result.games[0]
-    candidate = Candidate(game=to_json(graph, game), score=game.score, assigned_to=user.id)
+    candidate = Candidate(
+        game=to_json(graph, game), score=game.score, assigned_to=user.id, algorithm=name
+    )
     db.add(candidate)
     db.commit()
     return NextOut(candidate_id=candidate.id, problem=None)

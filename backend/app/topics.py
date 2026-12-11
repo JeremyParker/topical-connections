@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import sessionmaker
 
 from .config import Topic
+from .generation import AlgorithmSelector, ExperimentClient, build_selector
 
 
 @dataclass(frozen=True)
@@ -15,12 +16,13 @@ class TopicRuntime:
     topic: Topic
     engine: Engine
     sessions: sessionmaker[DbSession]
+    selector: AlgorithmSelector
 
 
 class TopicRegistry:
     """Finds a topic, and so its database, from its slug."""
 
-    def __init__(self, topics: list[Topic]):
+    def __init__(self, topics: list[Topic], experiments: ExperimentClient | None = None):
         self._by_slug: dict[str, TopicRuntime] = {}
         self.runtimes: list[TopicRuntime] = []
         for topic in topics:
@@ -28,7 +30,12 @@ class TopicRegistry:
             engine = create_engine(
                 topic.database_url, pool_pre_ping=True, pool_size=2, max_overflow=3
             )
-            runtime = TopicRuntime(topic, engine, sessionmaker(engine, expire_on_commit=False))
+            runtime = TopicRuntime(
+                topic,
+                engine,
+                sessionmaker(engine, expire_on_commit=False),
+                build_selector(topic, experiments),
+            )
             self.runtimes.append(runtime)
             self._by_slug[topic.slug] = runtime
 
@@ -61,5 +68,10 @@ def get_db(runtime: Annotated[TopicRuntime, Depends(get_runtime)]) -> Iterator[D
         yield db
 
 
+def get_selector(runtime: Annotated[TopicRuntime, Depends(get_runtime)]) -> AlgorithmSelector:
+    return runtime.selector
+
+
 CurrentTopic = Annotated[Topic, Depends(get_topic)]
 Db = Annotated[DbSession, Depends(get_db)]
+Selector = Annotated[AlgorithmSelector, Depends(get_selector)]

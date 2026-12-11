@@ -4,6 +4,17 @@
 # The slug in [brackets] is part of its API URLs: /api/<slug>/...
 #
 # origins: browser origins allowed to call the API for this topic
+#
+# [<slug>.generator] is optional; without it, games use the default algorithm
+# (see backend/generator/algorithms/). For each game, an algorithm is chosen
+# at random by weight; give one algorithm to always use it:
+#
+#   [music.generator]
+#   algorithms = { "sampling-v1" = 80, "other-v1" = 20 }
+#   # Optional: an A/B test that chooses instead, among the same algorithms.
+#   # The weights are used when the app has no experiment service, or the
+#   # service fails or names an algorithm not listed here.
+#   experiment = "music-generator"
 
 [music]
 name = "FourFour"
