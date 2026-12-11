@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 
-LINK_MIN_GAP = 30  # days before the same word and meaning can be used again
+LINK_MIN_GAP = 0  # days before the same word and meaning can be used again
 LINK_HALF_LIFE = 90  # days for the penalty after that to halve
 CATEGORY_HALF_LIFE = 14
 

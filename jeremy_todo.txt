@@ -12,6 +12,8 @@ reduce font size when the word is too long in the game.
 
 move functionality out of cli.py into service classes.
 
+Don't show quotes around the example usagaes. Users can add those if they want, and it's not always appropriate.
+
 register domain
 set up email service
 set up deployment on fly.io / neon.
@@ -33,6 +35,7 @@ Music game generation:
 
 
 Generator notes:
+It's OK to start with one set that has no overlap. It should be considered one level easier than the category's natural difficulty. 
 A word with only one meaning makes that category really easy
 It's fine if the final category is completely un-solvable
 Getting false triples and pairs in a puzzle is good

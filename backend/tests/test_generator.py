@@ -132,7 +132,7 @@ def test_generated_games_are_valid(seed):
     for game in result.games:
         assert len(game.word_ids) == 16
         assert len({g.category.id for g in game.groups}) == 4
-        assert {g.category.is_topical for g in game.groups} == {True, False}
+        assert any(g.category.is_topical for g in game.groups)
         for group in game.groups:
             assert len(group.links) == 4
             assert all(x.category_id == group.category.id for x in group.links)
@@ -174,13 +174,18 @@ def test_avoids_known_games():
     assert again.games == []
 
 
+def test_every_category_can_be_topical():
+    graph = make_graph(A1=A, B1=B, C1=C, D1=D)
+    result = generate(graph, FRESH, 1, seconds=0.5, max_attempts=200)
+    assert len(result.games) == 1 and result.problem is None
+
+
 @pytest.mark.parametrize(
     "categories,message",
     [
         ({}, "There are 0"),
         ({"A1": A, "b": B, "c": C, "d": "d1 d2 d3"}, "There are 3"),
         ({"a": A, "b": B, "c": C, "d": D}, "need a topical"),
-        ({"A1": A, "B1": B, "C1": C, "D1": D}, "isn't topical"),
     ],
 )
 def test_explains_impossible_graphs(categories, message):

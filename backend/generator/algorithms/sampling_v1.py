@@ -92,10 +92,9 @@ def pick_categories(
     chosen: list[int] = []
     while len(chosen) < GROUPS:
         options = [c for c in pools if c not in chosen]
-        kinds = {graph.categories[c].is_topical for c in chosen}
-        if len(chosen) == GROUPS - 1 and len(kinds) == 1:
-            # Every game mixes topical and non-topical
-            options = [c for c in options if graph.categories[c].is_topical not in kinds]
+        if len(chosen) == GROUPS - 1 and not any(graph.categories[c].is_topical for c in chosen):
+            # Every game has a topical category
+            options = [c for c in options if graph.categories[c].is_topical]
         if not options:
             return None
 
