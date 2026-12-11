@@ -201,8 +201,8 @@ export default function LinkList({ rows, added, onChange }: Props) {
                     />
                     <input
                       className={inputClass}
-                      aria-label={`Example sentence for ${row.name}`}
-                      placeholder="Example sentence (optional)"
+                      aria-label={`Explanation text for ${row.name}`}
+                      placeholder="Explanation text (optional)"
                       maxLength={2000}
                       value={values.example_sentence ?? ""}
                       onChange={(e) => setDraft({ ...values, example_sentence: e.target.value })}
@@ -244,7 +244,7 @@ export default function LinkList({ rows, added, onChange }: Props) {
                     {row.title}
                     <Difficulty fields={row.fields} inherited={row.inherited} />
                     {row.fields.example_sentence && (
-                      <p className="line-clamp-2 italic">“{row.fields.example_sentence}”</p>
+                      <p className="line-clamp-2 italic">{row.fields.example_sentence}</p>
                     )}
                   </div>
                   <Button

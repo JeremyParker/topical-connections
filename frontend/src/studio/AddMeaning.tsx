@@ -45,7 +45,7 @@ export default function AddMeaning({ word, topic, onAdded }: Props) {
           <CategoryForm
             key={creating}
             topic={topic}
-            initial={{ name: creating, notes: null, difficulty: 1, is_topical: false }}
+            initial={{ name: creating, notes: null, difficulty: 1, is_topical: true }}
             submitLabel={`Create category and add ${word.text.toUpperCase()}`}
             onSubmit={async (fields) => {
               const { id } = await studio.createCategory(fields);

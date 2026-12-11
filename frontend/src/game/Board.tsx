@@ -127,7 +127,7 @@ export function GroupBar({ name, words, examples = [], color, note }: GroupBarPr
       {note && <span className="text-xs">{note}</span>}
       {shown !== null && examples[shown] && (
         <Modal label={`Example for ${words[shown]}`} onClose={() => setShown(null)}>
-          <p className="italic">“{examples[shown]}”</p>
+          <p className="italic">{examples[shown]}</p>
         </Modal>
       )}
     </div>

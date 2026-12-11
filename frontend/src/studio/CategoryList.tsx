@@ -88,7 +88,7 @@ function CreateCategory({ name, topic }: { name: string; topic: Topic }) {
     <Card>
       <CategoryForm
         topic={topic}
-        initial={{ name, notes: null, difficulty: 1, is_topical: false }}
+        initial={{ name, notes: null, difficulty: 1, is_topical: true }}
         submitLabel="Create category"
         onSubmit={async (fields) => {
           const { id } = await studio.createCategory(fields);

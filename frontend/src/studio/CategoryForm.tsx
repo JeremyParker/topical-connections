@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import type { Topic } from "../api";
-import { Alert, Button, Chip, Field, inputClass } from "../ui";
+import { Alert, Button, CATEGORY_TEXT, Chip, Field, inputClass } from "../ui";
 import { type CategoryFields, DIFFICULTIES, MAX_CATEGORY_LENGTH } from "./api";
 import { useAction } from "./hooks";
 
@@ -22,7 +22,7 @@ export default function CategoryForm({
   const [name, setName] = useState(initial?.name ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [difficulty, setDifficulty] = useState(initial?.difficulty ?? 1);
-  const [isTopical, setIsTopical] = useState(initial?.is_topical ?? false);
+  const [isTopical, setIsTopical] = useState(initial?.is_topical ?? true);
   const { busy, error, run } = useAction();
 
   function submit(event: FormEvent) {
@@ -68,7 +68,7 @@ export default function CategoryForm({
       <Button
         variant={onCategory ? "inverse" : "primary"}
         disabled={busy}
-        className="justify-self-start"
+        className={`justify-self-start ${onCategory ? CATEGORY_TEXT[initial?.difficulty ?? 0] : ""}`}
       >
         {submitLabel}
       </Button>

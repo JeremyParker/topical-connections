@@ -9,6 +9,12 @@ export const mutedClass = "text-sm text-stone-600 dark:text-stone-400";
 // colors are dark versions of them.
 export const GROUP_COLORS = ["bg-group-0", "bg-group-1", "bg-group-2", "bg-group-3"];
 const CATEGORY_COLORS = ["bg-category-0", "bg-category-1", "bg-category-2", "bg-category-3"];
+export const CATEGORY_TEXT = [
+  "text-category-0",
+  "text-category-1",
+  "text-category-2",
+  "text-category-3",
+];
 
 /** Categories: white on a dark version of their difficulty's color. */
 export function categorySurface(difficulty: number) {
@@ -31,7 +37,7 @@ const BUTTONS = {
   danger:
     "border-red-700 text-red-700 hover:bg-red-100 dark:border-red-400 dark:text-red-300 dark:hover:bg-red-950",
   // On a category surface
-  inverse: "border-white/70 text-white hover:bg-white/15",
+  inverse: "border-white bg-white hover:bg-stone-100", // add the category's text color
   inverseDanger: "border-white bg-white text-red-800 hover:bg-red-50",
   // On a connection or word surface
   onColor: "border-stone-950/40 bg-white/70 text-stone-950 hover:bg-white",
