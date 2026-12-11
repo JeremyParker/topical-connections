@@ -76,8 +76,9 @@ def today() -> date:
 def load_history(db: DbSession, recent_games: int) -> History:
     """Meanings used by approved games and by games waiting for review, as seen
     from the end of the queue, where a new game goes.
-    The queue is scheduled games by date, then unscheduled ones in order of
-    approval, then games waiting for review in the order they were made."""
+    The queue is served games by date, then queued ones in order of approval,
+    which is the order they'll be served, then games waiting for review in the
+    order they were made."""
     queue: list[list[tuple[int, int]]] = []
     published = db.scalars(
         select(PublishedGame.id).order_by(

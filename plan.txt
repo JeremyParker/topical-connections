@@ -48,7 +48,7 @@ Still to decide: see section 12.
 One repo, one backend app and one frontend app. The generator is a separate
 Python module, but not a separately deployed service.
 
-  backend/app/         FastAPI: daily game, content, review, scheduling,
+  backend/app/         FastAPI: daily game, content, review, the queue,
                        accounts
   backend/generator/   Pure Python: takes a graph, returns candidate games.
                        No database or web code.
@@ -197,8 +197,8 @@ Reuse rules:
   Same category                   Moderate penalty (proposed)
   Decoy meaning                   Does not count as used
 
-Queued games count as used on their scheduled date. Check for conflicts again
-whenever a game is scheduled or moved.
+Queued games count as used in queue order, which is the order they're served,
+so nothing needs checking when a game is scheduled.
 
 
 8. CONTENT AND REVIEW
@@ -230,11 +230,13 @@ public game, the answers are in the page and the browser checks guesses, so a
 reviewer could look them up; we accept that, since reviewers are trusted. The
 server rechecks and records the result when the game ends, and only then sends
 the score and other reviews. One verdict decides. Approving checks the
-game against the current graph. A rejected game can be reconsidered.
+game against the current graph. A rejected game stays rejected.
 
-Approved games are scheduled one per day, with days changing at midnight UTC. A
-date is refused if it's taken or if the same meaning is served within N games
-of it, counted along the schedule. A game can be moved or withdrawn until its day starts.
+Approved games join a queue, in order of approval. Scheduling is just in time:
+the first request for today's game on a day with no game (days change at
+midnight UTC) serves the next game in the queue, and it stays today's game all
+day. There is no other way to schedule a game. Only admins can see the queue,
+or list approved games, and they can reject a game from it until it's served.
 
 
 9. PUBLIC GAME

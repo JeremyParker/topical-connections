@@ -16,10 +16,12 @@ const ACTIONS: Record<Candidate["play"], string> = {
   finished: "See answers",
 };
 
-export default function Games() {
+export default function Games({ isAdmin }: { isAdmin: boolean }) {
   const [params, setParams] = useSearchParams();
   const asked = params.get("status");
-  const status = asked && asked in STATUSES ? (asked as CandidateStatus) : "pending";
+  // Only admins can see approved games, which may be coming up
+  const shown = Object.entries(STATUSES).filter(([value]) => isAdmin || value !== "approved");
+  const status = shown.some(([value]) => value === asked) ? (asked as CandidateStatus) : "pending";
   const [offset, setOffset] = useState(0);
   const { data, error } = useLoad(() => studio.candidates(status, offset), [status, offset]);
 
@@ -41,7 +43,7 @@ export default function Games() {
             setParams({ status: e.target.value });
           }}
         >
-          {Object.entries(STATUSES).map(([value, text]) => (
+          {shown.map(([value, text]) => (
             <option key={value} value={value}>
               {text}
             </option>

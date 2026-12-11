@@ -1,11 +1,10 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
 
 import pytest
 from sqlalchemy import func, select, update
 
-from app.games import load_history, today
-from app.models import Candidate, GameEntry, Link, PublishedGame, ReviewPlay
+from app.games import load_history, meanings
+from app.models import Candidate, GameEntry, Link, PublishedGame, ReviewPlay, User
 
 from .conftest import RECENT_GAMES
 from .test_games import filled, next_game, reviewer_two  # noqa: F401
@@ -152,41 +151,6 @@ def test_parallel_approvals_publish_once(filled, game, music_db):  # noqa: F811
     assert music_db.scalar(select(func.count()).select_from(PublishedGame)) == 1
 
 
-def test_stale_withdrawn_game_is_spaced_out_when_scheduled(filled, game, music_db):  # noqa: F811
-    """A withdrawn game can go stale, when another game uses one of its meanings
-    meanwhile. Approval allows it, and scheduling keeps the two apart."""
-    give_up(filled, game)
-    ok(decide(filled, game))
-    ok(filled.delete(f"{API}/schedule/{music_db.scalar(select(PublishedGame.id))}"))
-    group = game.game["groups"][0]
-    word = group["words"][0]
-    other = PublishedGame(snapshot={}, serve_date=day(1))
-    music_db.add(other)
-    music_db.flush()
-    music_db.add(
-        GameEntry(
-            game_id=other.id,
-            link_id=word["link_id"],
-            word_id=word["word_id"],
-            category_id=group["category_id"],
-        )
-    )
-    music_db.commit()
-    fill_days(music_db, day(2), day(3), day(4))
-    assert decide(filled, game).is_success
-
-    music_db.rollback()
-    mine = music_db.scalars(
-        select(PublishedGame).where(PublishedGame.candidate_id == game.id)
-    ).one()
-    refused = set_date(filled, mine.id, day(0))
-    assert refused.status_code == 409
-    assert f"{word['text'].upper()} in {group['name'].upper()}" in refused.json()["detail"]
-    ok(filled.post(f"{API}/schedule/{mine.id}/next-date"))
-    # Days 1-4 are taken, and day 5 has 3 games between it and day 1
-    assert dates(filled)[mine.id] == str(day(5))
-
-
 def test_missing_link_found_in_review_blocks_approval(filled, game):  # noqa: F811
     """Adding links that allow a second solution makes the game unusable."""
     give_up(filled, game)
@@ -237,142 +201,43 @@ def test_verdicts_are_validated(filled, game):  # noqa: F811
     assert filled.get(f"{API}/candidates/999").status_code == 404
 
 
-# --- scheduling ---
-
-
-def set_date(client, game_id, day):
-    return client.put(
-        f"{API}/schedule/{game_id}", json={"serve_date": None if day is None else str(day)}
-    )
-
-
-def dates(client):
-    return {g["id"]: g["serve_date"] for g in ok(client.get(f"{API}/schedule"))["games"]}
+# --- the queue ---
 
 
 @pytest.fixture
-def pair(filled, music_db):  # noqa: F811
-    """Two approved games, sharing exactly one meaning."""
-    a, b = approve(filled, music_db, 2)
-    mine = music_db.scalars(select(GameEntry).where(GameEntry.game_id == a)).first()
-    shared = {
-        (e.word_id, e.category_id)
-        for e in music_db.scalars(select(GameEntry).where(GameEntry.game_id == a))
-    }
-    for entry in music_db.scalars(select(GameEntry).where(GameEntry.game_id == b)).all():
-        if (entry.word_id, entry.category_id) in shared or entry.word_id == mine.word_id:
-            music_db.delete(entry)
-    music_db.flush()
-    music_db.add(
-        GameEntry(
-            game_id=b,
-            link_id=mine.link_id,
-            word_id=mine.word_id,
-            category_id=mine.category_id,
-        )
-    )
+def admin(filled, music_db):  # noqa: F811
+    music_db.execute(update(User).values(role="admin"))
     music_db.commit()
-    return a, b
+    return filled
 
 
-def fill_days(db, *days):
-    """Scheduled games that share nothing, to space other games apart."""
-    for day in days:
-        db.add(PublishedGame(snapshot={}, serve_date=day))
-    db.commit()
+def queue(client):
+    return [g["id"] for g in ok(client.get(f"{API}/queue"))]
 
 
-def test_same_meaning_needs_a_gap_both_ways(filled, pair, music_db):  # noqa: F811
-    a, b = pair
-    base = today() + timedelta(days=100)
-    assert set_date(filled, a, base).is_success
-    fill_days(music_db, *(base + timedelta(days=d) for d in (-2, -1, 1, 2, 3)))
-
-    def refused(day):
-        response = set_date(filled, b, day)
-        return response.status_code == 409 and "within 3 games" in response.json()["detail"]
-
-    # Counted in games, not days: with nothing between, even months apart is too close
-    for days in (-3, -60, 4 + 60):
-        assert refused(base + timedelta(days=days)) == (days < 0)
-    assert set_date(filled, b, base + timedelta(days=4)).is_success  # 3 games between
-    assert set_date(filled, b, None).is_success
-    fill_days(music_db, base - timedelta(days=5))
-    assert set_date(filled, b, base - timedelta(days=10)).is_success
-    # Moving the first game is checked as well
-    assert set_date(filled, a, base - timedelta(days=4)).status_code == 409
-    assert set_date(filled, a, base).is_success  # its own date is fine
+def test_queue_is_in_order_of_approval(admin, music_db):
+    a, b = approve(admin, music_db, 2)
+    assert queue(admin) == [a, b]
+    assert ok(admin.get(f"{API}/queue"))[0]["game"]["groups"]
 
 
-def test_different_meaning_can_be_next_day(filled, pair, music_db):  # noqa: F811
-    a, b = pair
-    music_db.execute(
-        GameEntry.__table__.delete().where(
-            GameEntry.game_id == b,
-            GameEntry.word_id.in_(select(GameEntry.word_id).where(GameEntry.game_id == a)),
-        )
-    )
-    music_db.commit()
-    base = today() + timedelta(days=5)
-    assert set_date(filled, a, base).is_success
-    assert set_date(filled, b, base + timedelta(days=1)).is_success
-
-
-def day(n):
-    return today() + timedelta(days=n)
-
-
-def test_next_date_skips_taken_and_conflicting_days(filled, pair, music_db):  # noqa: F811
-    a, b = pair
-    fill_days(music_db, day(2), day(3), day(4))
-    ok(filled.post(f"{API}/schedule/{a}/next-date"))
-    ok(filled.post(f"{API}/schedule/{b}/next-date"))
-    shown = dates(filled)
-    # Days 2-4 are taken, and day 5 is the first with 3 games between it and day 1
-    assert (shown[a], shown[b]) == (str(day(1)), str(day(5)))
-
-
-def test_dates_are_checked(filled, pair):  # noqa: F811
-    a, b = pair
-    assert set_date(filled, a, today() - timedelta(days=1)).status_code == 409
-    assert set_date(filled, a, today() + timedelta(days=1000)).status_code == 409
-    assert set_date(filled, a, "soon").status_code == 422
-    assert set_date(filled, 999, today()).status_code == 404
-    day = today() + timedelta(days=3)
-    assert set_date(filled, a, day).is_success
-    assert "already a game" in set_date(filled, b, day).json()["detail"]
-    assert set_date(filled, a, None).is_success
-    assert set_date(filled, b, day).is_success
-
-
-def test_parallel_scheduling_cant_share_a_date(filled, pair):  # noqa: F811
-    day = today() + timedelta(days=3)
-    with ThreadPoolExecutor(2) as pool:
-        codes = [r.status_code for r in pool.map(lambda g: set_date(filled, g, day), pair)]
-    assert sorted(codes) == [204, 409]
-
-
-def test_served_games_cant_change(filled, pair, music_db):  # noqa: F811
-    a, _ = pair
-    assert set_date(filled, a, today()).is_success
-    assert set_date(filled, a, today() + timedelta(days=1)).status_code == 409
-    assert filled.post(f"{API}/schedule/{a}/next-date").status_code == 409
-    assert filled.delete(f"{API}/schedule/{a}").status_code == 409
-    for days, listed in ((7, True), (8, False)):
-        music_db.execute(
-            update(PublishedGame)
-            .where(PublishedGame.id == a)
-            .values(serve_date=today() - timedelta(days=days))
-        )
-        music_db.commit()
-        assert (a in dates(filled)) == listed
-
-
-def test_withdrawing_returns_a_game_to_review(filled, game, music_db):  # noqa: F811
-    give_up(filled, game)
-    ok(decide(filled, game))
+def test_rejecting_from_the_queue_frees_its_meanings(admin, game, music_db):
+    give_up(admin, game)
+    ok(decide(admin, game))
     published = music_db.scalar(select(PublishedGame.id))
-    ok(filled.delete(f"{API}/schedule/{published}"))
-    assert ok(filled.get(url(game)))["status"] == "pending"
+    ok(admin.delete(f"{API}/queue/{published}"))
+    state = ok(admin.get(url(game)))
+    assert state["status"] == "rejected"
+    assert [r["verdict"] for r in state["answers"]["reviews"]] == ["reject"]
+    assert queue(admin) == []
     assert music_db.scalar(select(func.count()).select_from(GameEntry)) == 0
-    assert decide(filled, game).is_success
+    history = load_history(music_db, RECENT_GAMES)
+    assert not any(history.is_blocked(*m) for m in meanings(game.game))
+    assert admin.delete(f"{API}/queue/{published}").status_code == 404
+
+
+def test_served_games_cant_be_rejected(admin, music_db):
+    a, b = approve(admin, music_db, 2)
+    ok(admin.get("/games/today"))
+    assert admin.delete(f"{API}/queue/{a}").status_code == 409
+    assert queue(admin) == [b]

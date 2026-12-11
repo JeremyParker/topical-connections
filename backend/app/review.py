@@ -194,6 +194,8 @@ def list_candidates(
     status: Literal["pending", "approved", "rejected"] = "pending",
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> CandidatePage:
+    if status == "approved" and user.role != "admin":
+        raise HTTPException(403, "Only admins can see what's coming up.")
     where = Candidate.status == status
     if status == "pending":
         where &= Candidate.assigned_to == user.id  # each reviewer has their own
@@ -263,14 +265,20 @@ def review(candidate_id: Id, body: ReviewIn, db: Db, user: Contributor) -> Candi
             raise HTTPException(409, " ".join(problems))
         publish(db, candidate)
     candidate.status = {"approve": "approved", "reject": "rejected"}[body.verdict]
-    values = {"verdict": body.verdict, "feedback": body.feedback}
+    record_verdict(db, candidate, user, body.verdict, body.feedback)
+    db.commit()
+    return detail(db, candidate, play)
+
+
+def record_verdict(
+    db: DbSession, candidate: Candidate, user: User, verdict: str, feedback: str | None = None
+) -> None:
+    values = {"verdict": verdict, "feedback": feedback}
     db.execute(
         insert(Review)
         .values(candidate_id=candidate.id, user_id=user.id, **values)
         .on_conflict_do_update(index_elements=[Review.candidate_id, Review.user_id], set_=values)
     )
-    db.commit()
-    return detail(db, candidate, play)
 
 
 def with_examples(db: DbSession, game: dict[str, Any]) -> dict[str, Any]:

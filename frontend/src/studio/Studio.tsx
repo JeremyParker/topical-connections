@@ -4,15 +4,15 @@ import CategoryList from "./CategoryList";
 import CategoryPage from "./CategoryPage";
 import Games from "./Games";
 import Overview from "./Overview";
+import QueuePage from "./QueuePage";
 import ReviewPage from "./ReviewPage";
-import SchedulePage from "./SchedulePage";
 import WordList from "./WordList";
 import WordPage from "./WordPage";
 
 const tab = ({ isActive }: { isActive: boolean }) =>
   `-mb-px border-b-2 py-2 ${isActive ? "border-accent font-semibold dark:border-accent-dark" : "border-transparent hover:border-stone-400"}`;
 
-export default function Studio({ topic }: { topic: Topic }) {
+export default function Studio({ topic, isAdmin }: { topic: Topic; isAdmin: boolean }) {
   return (
     <div className="grid grid-cols-1 gap-6">
       <nav
@@ -31,9 +31,11 @@ export default function Studio({ topic }: { topic: Topic }) {
         <NavLink to="/studio/games" className={tab}>
           Games
         </NavLink>
-        <NavLink to="/studio/schedule" className={tab}>
-          Schedule
-        </NavLink>
+        {isAdmin && (
+          <NavLink to="/studio/queue" className={tab}>
+            Queue
+          </NavLink>
+        )}
       </nav>
       <Routes>
         <Route index element={<Overview />} />
@@ -41,9 +43,9 @@ export default function Studio({ topic }: { topic: Topic }) {
         <Route path="categories/:id" element={<KeyedCategory topic={topic} />} />
         <Route path="words" element={<WordList />} />
         <Route path="words/:id" element={<KeyedWord topic={topic} />} />
-        <Route path="games" element={<Games />} />
+        <Route path="games" element={<Games isAdmin={isAdmin} />} />
         <Route path="games/:id" element={<KeyedReview topic={topic} />} />
-        <Route path="schedule" element={<SchedulePage />} />
+        {isAdmin && <Route path="queue" element={<QueuePage />} />}
         <Route path="*" element={<p>Page not found.</p>} />
       </Routes>
     </div>

@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -11,7 +12,7 @@ from app.models import Contribution, Link, Play, PublishedGame, Session, User
 
 from .test_auth import EMAIL, sign_in
 from .test_games import filled  # noqa: F401
-from .test_review import approve, set_date
+from .test_review import approve
 from .test_studio import API, ok, studio  # noqa: F401
 
 COOKIE = "__Host-session-music"
@@ -19,10 +20,9 @@ COOKIE = "__Host-session-music"
 
 @pytest.fixture
 def served(filled, music_db):  # noqa: F811
-    """Today's game, and one far enough ahead that sharing a meaning doesn't matter."""
+    """Today's game, and the next one in the queue."""
     a, b = approve(filled, music_db, 2)
-    assert set_date(filled, a, today()).is_success
-    assert set_date(filled, b, today() + timedelta(days=40)).is_success
+    ok(filled.get("/games/today"))
     music_db.expire_all()
     return music_db.get(PublishedGame, a), music_db.get(PublishedGame, b)
 
@@ -74,7 +74,6 @@ def test_example_sentences_are_kept_as_approved(player, filled, music_db):  # no
     music_db.execute(update(Link).where(Link.id % 2 == 0).values(example_sentence="As approved."))
     music_db.commit()
     [game_id] = approve(filled, music_db, 1)
-    assert set_date(filled, game_id, today()).is_success
     music_db.execute(update(Link).values(example_sentence="Changed later."))
     music_db.commit()
 
@@ -89,13 +88,35 @@ def test_example_sentences_are_kept_as_approved(player, filled, music_db):  # no
     assert {word: example for group in pairs for word, example in group} == expected
 
 
-def test_no_game_today(player, served, music_db):
-    music_db.execute(update(PublishedGame).values(serve_date=None))
-    music_db.commit()
+def test_no_game_when_the_queue_is_empty(player):
     response = player.get("/games/today")
     assert response.status_code == 404
     assert response.headers["cache-control"] == "public, max-age=60"
     assert response.headers["access-control-allow-origin"] == "*"
+
+
+def test_the_first_request_of_a_day_serves_the_next_game(player, filled, music_db):  # noqa: F811
+    a, b = approve(filled, music_db, 2)
+    assert ok(player.get("/games/today"))["id"] == a
+    assert ok(player.get("/games/today"))["id"] == a
+    music_db.expire_all()
+    assert music_db.get_one(PublishedGame, b).serve_date is None
+    music_db.execute(
+        update(PublishedGame)
+        .where(PublishedGame.id == a)
+        .values(serve_date=today() - timedelta(days=1))
+    )
+    music_db.commit()
+    assert ok(player.get("/games/today"))["id"] == b
+
+
+def test_parallel_requests_serve_one_game(player, filled, music_db):  # noqa: F811
+    approve(filled, music_db, 2)
+    with ThreadPoolExecutor(4) as pool:
+        served = {ok(r)["id"] for r in pool.map(lambda _: player.get("/games/today"), range(4))}
+    assert len(served) == 1
+    dated = select(func.count()).where(PublishedGame.serve_date.is_not(None))
+    assert music_db.scalar(dated) == 1
 
 
 def test_numbers_count_served_games(player, served, music_db):
@@ -253,9 +274,9 @@ def test_bad_plays_are_refused(player, served, music_db, change):
     assert COOKIE not in player.cookies
 
 
-def test_future_and_unknown_games_are_refused(player, served):
-    _, future = served
-    assert record(player, future, winning(future)).status_code == 404
+def test_queued_and_unknown_games_are_refused(player, served):
+    _, queued = served
+    assert record(player, queued, winning(queued)).status_code == 404
     assert player.post("/plays", json={"game_id": 999, "guesses": []}).status_code == 404
 
 

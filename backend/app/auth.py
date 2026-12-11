@@ -308,6 +308,7 @@ def require_role(*roles: str):
 
 # For the content studio endpoints.
 Contributor = Annotated[User, Depends(require_role("contributor", "admin"))]
+Admin = Annotated[User, Depends(require_role("admin"))]
 
 
 @router.get("/me")
