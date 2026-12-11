@@ -25,7 +25,8 @@ Guesses = Annotated[
     list[Annotated[list[Id], Field(min_length=GROUP_SIZE, max_length=GROUP_SIZE)]],
     Field(max_length=MAX_GUESSES),
 ]
-NO_GAME_CACHE = 60  # seconds, so a game scheduled for today soon appears
+NO_GAME_CACHE = 60  # seconds, so a game approved for an empty queue soon appears
+SCHEDULE_LOCK = 4446
 # The CDN keeps one copy of today's game for everyone, whatever origin asked
 # first (or none), so it must be readable from anywhere. It's fetched without
 # cookies, and the same game is public anyway.
@@ -139,10 +140,34 @@ def seconds_until_tomorrow() -> int:
     return max(1, int((tomorrow - datetime.now(UTC)).total_seconds()))
 
 
+def lock_schedule(db: DbSession) -> None:
+    db.execute(select(func.pg_advisory_xact_lock(SCHEDULE_LOCK)))
+
+
+def todays(db: DbSession) -> PublishedGame | None:
+    return db.scalar(select(PublishedGame).where(PublishedGame.serve_date == today()))
+
+
+def serve_next(db: DbSession) -> PublishedGame | None:
+    """Schedules the next game in the queue for today. This is the only way a
+    game is scheduled: on the first request of a day that has no game."""
+    lock_schedule(db)
+    game = todays(db) or db.scalar(
+        select(PublishedGame)
+        .where(PublishedGame.serve_date.is_(None))
+        .order_by(PublishedGame.id)
+        .limit(1)
+    )
+    if game is not None and game.serve_date is None:
+        game.serve_date = today()
+    db.commit()
+    return game
+
+
 @router.get("/games/today")
 def todays_game(response: Response, db: Db) -> DailyGame:
     """The same for everyone all day, so the CDN can cache it until midnight UTC."""
-    game = db.scalar(select(PublishedGame).where(PublishedGame.serve_date == today()))
+    game = todays(db) or serve_next(db)
     if game is None:
         raise HTTPException(
             404,

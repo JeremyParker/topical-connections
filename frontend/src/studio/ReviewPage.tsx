@@ -219,14 +219,7 @@ function Finished({ data, played, answers, topic, busy, act, reload }: FinishedP
           </div>
         </Card>
       )}
-      {data.status === "approved" && (
-        <p>
-          It’s in the queue.{" "}
-          <Link to="/studio/schedule" className={linkClass}>
-            Go to the schedule
-          </Link>
-        </p>
-      )}
+      {data.status === "approved" && <p>It’s in the queue.</p>}
       {data.status !== "pending" && <NextGame />}
     </>
   );

@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from . import auth, daily, games, review, schedule, studio
+from . import auth, daily, games, queue, review, studio
 from .config import Settings, get_settings, load_topics
 from .generation import ExperimentClient
 from .mailer import Mailer, make_mailer
@@ -50,7 +50,7 @@ def create_app(
     app.include_router(studio.router)
     app.include_router(games.router)
     app.include_router(review.router)
-    app.include_router(schedule.router)
+    app.include_router(queue.router)
     app.include_router(daily.router)
 
     @app.get("/healthz")

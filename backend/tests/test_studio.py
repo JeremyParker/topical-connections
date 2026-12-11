@@ -71,11 +71,10 @@ ROUTES = [
     ("GET", "/candidates/1"),
     ("POST", "/candidates/1/play"),
     ("POST", "/candidates/1/review"),
-    ("GET", "/schedule"),
-    ("PUT", "/schedule/1"),
-    ("POST", "/schedule/1/next-date"),
-    ("DELETE", "/schedule/1"),
+    ("GET", "/queue"),
+    ("DELETE", "/queue/1"),
 ]
+ADMIN_ROUTES = [("GET", "/queue"), ("DELETE", "/queue/1"), ("GET", "/candidates?status=approved")]
 
 
 def test_access_checks_cover_every_route(app):
@@ -95,6 +94,14 @@ def test_players_have_no_access(music, mailer, method, path):
     assert music.request(method, API + path, json={}).status_code == 401
     sign_in(music, mailer)
     assert music.request(method, API + path, json={}).status_code == 403
+
+
+@pytest.mark.parametrize("method,path", ADMIN_ROUTES)
+def test_only_admins_see_whats_coming_up(studio, music_db, method, path):
+    assert studio.request(method, API + path).status_code == 403
+    music_db.execute(update(User).values(role="admin"))
+    music_db.commit()
+    assert studio.request(method, API + path).status_code != 403
 
 
 def test_empty_database(studio):

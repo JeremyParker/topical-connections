@@ -76,14 +76,7 @@ export type CandidateDetail = {
     reviews: { reviewer: string; verdict: "approve" | "reject"; feedback: string | null }[];
   } | null;
 };
-export type ScheduledGame = {
-  id: number;
-  candidate_id: number | null;
-  serve_date: string | null;
-  can_change: boolean;
-  game: Game;
-};
-export type Schedule = { today: string; games: ScheduledGame[] };
+export type QueuedGame = { id: number; candidate_id: number | null; game: Game };
 // A game to review, or why none could be made
 export type NextGame = { candidate_id: number | null; problem: string | null };
 type Suggestions = Record<"almost_usable" | "isolated", { id: number; name: string }[]>;
@@ -137,11 +130,8 @@ export const studio = {
   review: (id: number, verdict: "approve" | "reject", feedback: string) =>
     call<CandidateDetail>("POST", `/studio/candidates/${id}/review`, { verdict, feedback }),
 
-  schedule: () => call<Schedule>("GET", "/studio/schedule"),
-  setDate: (id: number, serve_date: string | null) =>
-    call<void>("PUT", `/studio/schedule/${id}`, { serve_date }),
-  setNextDate: (id: number) => call<void>("POST", `/studio/schedule/${id}/next-date`),
-  withdraw: (id: number) => call<void>("DELETE", `/studio/schedule/${id}`),
+  queue: () => call<QueuedGame[]>("GET", "/studio/queue"),
+  rejectQueued: (id: number) => call<void>("DELETE", `/studio/queue/${id}`),
 
   suggestions: () => call<Suggestions>("GET", "/studio/suggestions"),
 };

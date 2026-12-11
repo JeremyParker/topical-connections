@@ -126,8 +126,8 @@ policy allows the page to call only its own site and the API.
 
 - [ ] Sign in: the code email arrives, isn't in spam, and its headers show
       SPF, DKIM and DMARC passing.
-- [ ] Add content in the studio, generate games, review one and schedule it
-      for today.
+- [ ] Add content in the studio, generate games and approve one. The first
+      request for today's game serves it.
 - [ ] Today's game loads. Run
       `curl -sI https://api.fourfour.com/api/music/games/today` twice:
       the second shows `cf-cache-status: HIT`.
@@ -141,7 +141,7 @@ policy allows the page to call only its own site and the API.
 
 ## 10. Before launch day
 
-- Schedule enough approved games ahead of launch day.
+- Approve enough games to fill the queue ahead of launch day.
 - Check Neon's restore window on your plan, and know how to restore before you
   need to.
 

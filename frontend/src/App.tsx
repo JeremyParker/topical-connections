@@ -100,7 +100,13 @@ export default function App() {
             <Route path="/sign-in" element={<SignIn onSignedIn={changeUser} />} />
             <Route
               path="/studio/*"
-              element={canEdit ? <Studio topic={topic} /> : <NoAccess user={account} />}
+              element={
+                canEdit ? (
+                  <Studio topic={topic} isAdmin={user.role === "admin"} />
+                ) : (
+                  <NoAccess user={account} />
+                )
+              }
             />
             <Route path="*" element={<p>Page not found.</p>} />
           </Routes>
