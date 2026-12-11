@@ -1,13 +1,16 @@
-Simplify the game auditioning flow. Any approved game goes in the next available
-schedule slot automatically.
+Get rid of the ability to reopen a rejected game.
+
+Once we actually have some contributors
+- change the scheduled games so they're just a queue
+- one approval adds the game to the queue
+- one rejection removes the game from the queue
+- we can serve queued games to new contributors until they have 3 approvals
+- store usage data along with that queue so new game generation can avoid recently used connections
+public games need a number (count) not just the id from the db. Candidates can still use the id.
 
 reduce font size when the word is too long in the game.
 
-reuse the game board from the player experience in the contributor experience.
-
 move functionality out of cli.py into service classes.
-
-public games need a number (count) not just the id from the db. Candidates can still use the id.
 
 register domain
 set up email service
@@ -16,6 +19,11 @@ github actions to run tests and deploy to fly.io
 
 Future feature ideas:
 - sharing includes a link to playback where you watch the sender play their game
+
+
+Maybe separate into two types of contributor: game reviewer and wordsmith
+
+Music game generation:
 - "what kind of music geek are you" identifies if you're a:
   - Gear head (knows all about guitars, amps, pickups etc)
   - Producer deducer (interested in the plate reverbs and compressors)
@@ -23,8 +31,12 @@ Future feature ideas:
   - Theorist (can tell you what a Fm9/7 is)
   - Scene-ster (knows who the manager of The Cure was)
 
-Once we actually have some contributors
-- change the scheduled games so they're just a queue
-- one approval adds the game to the queue
-- one rejection removes the game from the queue
-- we can serve queued games to new contributors until they have 3 approvals
+
+Generator notes:
+A word with only one meaning makes that category really easy
+It's fine if the final category is completely un-solvable
+Getting false triples and pairs in a puzzle is good
+Apparently it's OK to have 5 words in a category if 4 are in a tighter category (suggests it's OK to have lots of overlap in categories)
+Difficulty can depend on obscurity or overlap
+There are some categories where all words are synonyms, and any one could be the category title
+We might want to link words in another way - "goes well together"

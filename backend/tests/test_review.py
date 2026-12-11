@@ -4,7 +4,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import func, select, update
 
-from app.games import today
+from app.games import load_history, next_free_date, today
 from app.models import Candidate, GameEntry, Link, PublishedGame, Review, ReviewPlay
 
 from .test_games import filled, next_game, reviewer_two  # noqa: F401
@@ -214,25 +214,28 @@ def test_deleted_link_blocks_approval(filled, game):  # noqa: F811
     assert "is no longer in" in decide(filled, game).json()["detail"]
 
 
-def test_lost_topical_mix_blocks_approval(filled, game):  # noqa: F811
+def test_restored_link_allows_approval_and_records_usage(filled, game, music_db):  # noqa: F811
     give_up(filled, game)
-    for group in game.game["groups"]:
-        ok(filled.patch(f"{API}/categories/{group['category_id']}", json={"is_topical": True}))
-    assert "topical" in decide(filled, game).json()["detail"]
+    group = game.game["groups"][0]
+    word = group["words"][0]
+    ok(filled.delete(f"{API}/links/{word['link_id']}"))
+    assert "is no longer in" in decide(filled, game).json()["detail"]
+    add_words(filled, group["category_id"], word["text"])
+    assert decide(filled, game).is_success
+    music_db.rollback()
+    entries = music_db.scalars(select(GameEntry)).all()
+    assert word["link_id"] in {e.link_id for e in entries}
+    history = load_history(music_db, next_free_date(music_db, today()), pending=False)
+    assert all(history.is_blocked(e.word_id, e.category_id) for e in entries)
 
 
-def test_renames_must_be_seen_before_approval(filled, game, music_db):  # noqa: F811
+def test_renames_after_generation_dont_change_the_game(filled, game, music_db):  # noqa: F811
     give_up(filled, game)
     group = game.game["groups"][0]
     ok(filled.patch(f"{API}/categories/{group['category_id']}", json={"name": "renamed"}))
-    assert "names have changed" in decide(filled, game).json()["detail"]
-    shown = ok(filled.get(url(game)))["answers"]["game"]["groups"]
-    assert "renamed" in {g["name"] for g in shown}
     assert decide(filled, game).is_success
     snapshot = music_db.scalars(select(PublishedGame)).one().snapshot
-    ok(filled.patch(f"{API}/categories/{group['category_id']}", json={"name": "again"}))
-    music_db.expire_all()
-    assert music_db.scalars(select(PublishedGame)).one().snapshot == snapshot
+    assert snapshot["groups"][0]["name"] == group["name"]
 
 
 def test_verdicts_are_validated(filled, game):  # noqa: F811

@@ -151,6 +151,9 @@ policy allows the page to call only its own site and the API.
 - Deploy the website: `npm run deploy:production` from `frontend/`.
 - GitHub runs the tests, linting and a Docker build on every push and pull
   request (`.github/workflows/ci.yml`). Deploys stay manual for now.
+- Change how a topic's games are generated in its `generator` table in
+  `backend/topics.production.toml` (see `backend/topics.toml`), then deploy.
+  Each candidate records the algorithm that made it, in `candidates.algorithm`.
 
 ## Later: a staging copy (parked)
 

@@ -12,9 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session as DbSession
 
-from generator.generate import evaluate, to_json
 from generator.graph import Graph
-from generator.history import History
 from generator.solver import solutions
 
 from .auth import Contributor, require_role
@@ -124,22 +122,18 @@ def board(candidate: Candidate) -> list[dict[str, Any]]:
     return shuffled(candidate.game, str(candidate.id))
 
 
-def recheck(graph: Graph, game: dict[str, Any]) -> tuple[list[str], dict[str, Any] | None]:
-    """Checks a candidate against the graph as it is now. Returns any problems,
-    or otherwise an up-to-date copy of the game."""
-    links = {link.id: link for link in graph.links}
-    problems = []
-    picked = {}
-    for group in game["groups"]:
-        picked[group["category_id"]] = []
-        for word in group["words"]:
-            if word["link_id"] in links:
-                picked[group["category_id"]].append(links[word["link_id"]])
-            else:
-                text, name = word["text"].upper(), group["name"].upper()
-                problems.append(f"{text} is no longer in {name}.")
+def recheck(graph: Graph, game: dict[str, Any]) -> list[str]:
+    """Why the game would now be wrong to publish, after edits to the graph since
+    it was made. Reopened and withdrawn games can be reviewed long after."""
+    links = {link.id for link in graph.links}
+    problems = [
+        f"{word['text'].upper()} is no longer in {group['name'].upper()}."
+        for group in game["groups"]
+        for word in group["words"]
+        if word["link_id"] not in links
+    ]
     if problems:
-        return problems, None
+        return problems
 
     original = frozenset(
         frozenset(w["word_id"] for w in group["words"]) for group in game["groups"]
@@ -147,14 +141,8 @@ def recheck(graph: Graph, game: dict[str, Any]) -> tuple[list[str], dict[str, An
     for other in solutions(graph, word_ids(game)):
         if other != original:
             groups = (", ".join(sorted(graph.words[w].upper() for w in g)) for g in other)
-            return [f"There's another solution: {'; '.join(sorted(groups))}."], None
-
-    # Freshness is irrelevant here, so there's no history
-    updated = evaluate(graph, History([], datetime.min.date()), picked)
-    topical = {g.category.is_topical for g in updated.groups}
-    if len(topical) == 1:
-        return ["It no longer mixes topical and non-topical categories."], None
-    return [], to_json(graph, updated) | {"scores": game["scores"]}
+            return [f"There's another solution: {'; '.join(sorted(groups))}."]
+    return []
 
 
 def reused(db: DbSession, game: dict[str, Any]) -> list[str]:
@@ -169,10 +157,6 @@ def reused(db: DbSession, game: dict[str, Any]) -> list[str]:
     ]
 
 
-def names(game: dict[str, Any]) -> set[tuple[int, str, str]]:
-    return {(w["link_id"], w["text"], g["name"]) for g in game["groups"] for w in g["words"]}
-
-
 def detail(db: DbSession, candidate: Candidate, play: ReviewPlay | None) -> CandidateDetail:
     game = candidate.game
     finished = is_finished(candidate, play)
@@ -180,7 +164,7 @@ def detail(db: DbSession, candidate: Candidate, play: ReviewPlay | None) -> Cand
     if finished:
         problems = []
         if candidate.status == "pending":
-            problems, _ = recheck(load_graph(db), game)
+            problems = recheck(load_graph(db), game)
         reviews = db.execute(
             select(Review, User)
             .join(User, User.id == Review.user_id)
@@ -287,18 +271,8 @@ def review(candidate_id: Id, body: ReviewIn, db: Db, user: Contributor) -> Candi
         raise HTTPException(409, f"This game has already been {candidate.status}.")
 
     if body.verdict == "approve":
-        problems, game = recheck(load_graph(db), candidate.game)
-        if game is None:
+        if problems := recheck(load_graph(db), candidate.game) or reused(db, candidate.game):
             raise HTTPException(409, " ".join(problems))
-        if names(game) != names(candidate.game):
-            candidate.game = game
-            db.commit()
-            raise HTTPException(
-                409, "Some names have changed since you played. Check the answers again."
-            )
-        if problems := reused(db, game):
-            raise HTTPException(409, " ".join(problems))
-        candidate.game = game
         publish(db, candidate)
     candidate.status = {"approve": "approved", "reject": "rejected"}[body.verdict]
     values = {"verdict": body.verdict, "feedback": body.feedback}

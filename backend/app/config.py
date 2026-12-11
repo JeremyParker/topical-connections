@@ -11,6 +11,8 @@ from dotenv import load_dotenv
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
+from generator import algorithms
+
 BACKEND_DIR = Path(__file__).parent.parent
 
 
@@ -55,6 +57,14 @@ class Settings(BaseSettings):
 
 
 @dataclass(frozen=True)
+class GeneratorConfig:
+    # (algorithm name, weight): one is chosen at random, by weight, for each game
+    algorithms: tuple[tuple[str, float], ...] = ((algorithms.DEFAULT, 1.0),)
+    # The A/B test that chooses instead, from the same algorithms, when there's a client
+    experiment: str | None = None
+
+
+@dataclass(frozen=True)
 class Topic:
     slug: str
     name: str
@@ -62,6 +72,7 @@ class Topic:
     email_from: str
     database_url: str
     origins: tuple[str, ...]
+    generator: GeneratorConfig = GeneratorConfig()
 
 
 def load_topics(settings: Settings) -> list[Topic]:
@@ -93,6 +104,7 @@ def load_topics(settings: Settings) -> list[Topic]:
                 email_from=entry["email_from"],
                 database_url=url,
                 origins=tuple(entry["origins"]),
+                generator=load_generator(slug, entry.get("generator", {})),
             )
         )
 
@@ -104,6 +116,29 @@ def load_topics(settings: Settings) -> list[Topic]:
     if len(urls) != len(set(urls)):
         raise ValueError("Two topics share a database")
     return topics
+
+
+def load_generator(slug: str, raw: object) -> GeneratorConfig:
+    if not isinstance(raw, dict):
+        raise ValueError(f"Topic {slug!r}: generator must be a table")
+    if unknown := set(raw) - {"algorithms", "experiment"}:
+        raise ValueError(f"Topic {slug!r}: unknown generator settings {sorted(unknown)}")
+    if "algorithms" not in raw:
+        if "experiment" in raw:
+            raise ValueError(f"Topic {slug!r}: an experiment needs the algorithms it chooses from")
+        return GeneratorConfig()
+    weights = raw["algorithms"]
+    if not isinstance(weights, dict) or not weights:
+        raise ValueError(f"Topic {slug!r}: generator.algorithms needs at least one algorithm")
+    for name, weight in weights.items():
+        if name not in algorithms.ALGORITHMS:
+            raise ValueError(f"Topic {slug!r}: unknown generation algorithm {name!r}")
+        if isinstance(weight, bool) or not isinstance(weight, int | float) or weight <= 0:
+            raise ValueError(f"Topic {slug!r}: algorithm {name!r} needs a positive weight")
+    experiment = raw.get("experiment")
+    if experiment is not None and (not isinstance(experiment, str) or not experiment):
+        raise ValueError(f"Topic {slug!r}: generator.experiment must be a name")
+    return GeneratorConfig(tuple((n, float(w)) for n, w in weights.items()), experiment)
 
 
 def check_production_topic(topic: Topic) -> None:

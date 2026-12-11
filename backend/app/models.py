@@ -169,6 +169,8 @@ class Candidate(Created, Base):
     status: Mapped[str] = mapped_column(String(20), server_default="pending", index=True)
     # Who it's waiting for, while pending. Each reviewer gets their own games.
     assigned_to: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    # Which generation algorithm made it, to compare how their games fare
+    algorithm: Mapped[str] = mapped_column(String(40), index=True)
 
 
 class ReviewPlay(Created, Base):
