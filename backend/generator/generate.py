@@ -59,13 +59,8 @@ def why_impossible(graph: Graph, pools: dict[int, list[Link]]) -> str | None:
         )
     if len(pools) < GROUPS:
         return "Too many words were served recently. Add more words, or wait."
-    topical = sum(graph.categories[c].is_topical for c in pools)
-    if topical == 0:
+    if not any(graph.categories[c].is_topical for c in pools):
         return f"Games need a topical category with at least {GROUP_SIZE} available words."
-    if topical == len(pools):
-        return (
-            f"Games need a category that isn't topical, with at least {GROUP_SIZE} available words."
-        )
     return None
 
 

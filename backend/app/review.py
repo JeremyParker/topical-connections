@@ -17,7 +17,7 @@ from generator.solver import solutions
 
 from .auth import Contributor, require_role
 from .daily import BoardWord, Group, Guesses, colored_groups
-from .games import load_graph, load_history, next_free_date, today, word_ids
+from .games import load_graph, word_ids
 from .models import Candidate, GameEntry, Link, PublishedGame, Review, ReviewPlay, User
 from .play import MAX_MISTAKES, play_problem, progress, shuffled
 from .studio import Id, LongText, lock_graph
@@ -145,18 +145,6 @@ def recheck(graph: Graph, game: dict[str, Any]) -> list[str]:
     return []
 
 
-def reused(db: DbSession, game: dict[str, Any]) -> list[str]:
-    """Meanings in the game that an approved game uses too close to when this
-    one could be served. A reopened or withdrawn game may have gone stale."""
-    history = load_history(db, next_free_date(db, today()), pending=False)
-    return [
-        f"{w['text'].upper()} in {group['name'].upper()} is in another approved game."
-        for group in game["groups"]
-        for w in group["words"]
-        if history.is_blocked(w["word_id"], group["category_id"])
-    ]
-
-
 def detail(db: DbSession, candidate: Candidate, play: ReviewPlay | None) -> CandidateDetail:
     game = candidate.game
     finished = is_finished(candidate, play)
@@ -271,7 +259,7 @@ def review(candidate_id: Id, body: ReviewIn, db: Db, user: Contributor) -> Candi
         raise HTTPException(409, f"This game has already been {candidate.status}.")
 
     if body.verdict == "approve":
-        if problems := recheck(load_graph(db), candidate.game) or reused(db, candidate.game):
+        if problems := recheck(load_graph(db), candidate.game):
             raise HTTPException(409, " ".join(problems))
         publish(db, candidate)
     candidate.status = {"approve": "approved", "reject": "rejected"}[body.verdict]

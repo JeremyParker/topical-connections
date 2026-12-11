@@ -4,9 +4,10 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import func, select, update
 
-from app.games import load_history, next_free_date, today
+from app.games import load_history, today
 from app.models import Candidate, GameEntry, Link, PublishedGame, Review, ReviewPlay
 
+from .conftest import RECENT_GAMES
 from .test_games import filled, next_game, reviewer_two  # noqa: F401
 from .test_studio import API, add_words, ok, studio  # noqa: F401
 
@@ -170,13 +171,14 @@ def test_reopened_games_go_to_whoever_reopened_them(filled, reviewer_two, game):
     assert ok(filled.get(f"{API}/candidates"))["items"] == []
 
 
-def test_approving_a_game_that_reuses_an_approved_meaning_is_refused(filled, game, music_db):  # noqa: F811
-    """A reopened game can go stale, when another game is approved meanwhile."""
+def test_stale_reopened_game_is_spaced_out_when_scheduled(filled, game, music_db):  # noqa: F811
+    """A reopened game can go stale, when another game uses one of its meanings
+    meanwhile. Approval allows it, and scheduling keeps the two apart."""
     give_up(filled, game)
     ok(decide(filled, game, "reject"))
     group = game.game["groups"][0]
     word = group["words"][0]
-    other = PublishedGame(snapshot={})
+    other = PublishedGame(snapshot={}, serve_date=day(1))
     music_db.add(other)
     music_db.flush()
     music_db.add(
@@ -188,10 +190,20 @@ def test_approving_a_game_that_reuses_an_approved_meaning_is_refused(filled, gam
         )
     )
     music_db.commit()
+    fill_days(music_db, day(2), day(3), day(4))
     ok(filled.post(url(game, "/reopen")))
-    refused = decide(filled, game)
+    assert decide(filled, game).is_success
+
+    music_db.rollback()
+    mine = music_db.scalars(
+        select(PublishedGame).where(PublishedGame.candidate_id == game.id)
+    ).one()
+    refused = set_date(filled, mine.id, day(0))
     assert refused.status_code == 409
     assert f"{word['text'].upper()} in {group['name'].upper()}" in refused.json()["detail"]
+    ok(filled.post(f"{API}/schedule/{mine.id}/next-date"))
+    # Days 1-4 are taken, and day 5 has 3 games between it and day 1
+    assert dates(filled)[mine.id] == str(day(5))
 
 
 def test_missing_link_found_in_review_blocks_approval(filled, game):  # noqa: F811
@@ -225,7 +237,7 @@ def test_restored_link_allows_approval_and_records_usage(filled, game, music_db)
     music_db.rollback()
     entries = music_db.scalars(select(GameEntry)).all()
     assert word["link_id"] in {e.link_id for e in entries}
-    history = load_history(music_db, next_free_date(music_db, today()), pending=False)
+    history = load_history(music_db, RECENT_GAMES)
     assert all(history.is_blocked(e.word_id, e.category_id) for e in entries)
 
 
@@ -282,17 +294,32 @@ def pair(filled, music_db):  # noqa: F811
     return a, b
 
 
-def test_same_meaning_needs_a_gap_both_ways(filled, pair):  # noqa: F811
+def fill_days(db, *days):
+    """Scheduled games that share nothing, to space other games apart."""
+    for day in days:
+        db.add(PublishedGame(snapshot={}, serve_date=day))
+    db.commit()
+
+
+def test_same_meaning_needs_a_gap_both_ways(filled, pair, music_db):  # noqa: F811
     a, b = pair
     base = today() + timedelta(days=100)
     assert set_date(filled, a, base).is_success
-    for days in (-29, -1, 1, 29):
-        response = set_date(filled, b, base + timedelta(days=days))
-        assert response.status_code == 409 and "can't repeat" in response.json()["detail"]
-    for days in (-30, 30):
-        assert set_date(filled, b, base + timedelta(days=days)).is_success
+    fill_days(music_db, *(base + timedelta(days=d) for d in (-2, -1, 1, 2, 3)))
+
+    def refused(day):
+        response = set_date(filled, b, day)
+        return response.status_code == 409 and "within 3 games" in response.json()["detail"]
+
+    # Counted in games, not days: with nothing between, even months apart is too close
+    for days in (-3, -60, 4 + 60):
+        assert refused(base + timedelta(days=days)) == (days < 0)
+    assert set_date(filled, b, base + timedelta(days=4)).is_success  # 3 games between
+    assert set_date(filled, b, None).is_success
+    fill_days(music_db, base - timedelta(days=5))
+    assert set_date(filled, b, base - timedelta(days=10)).is_success
     # Moving the first game is checked as well
-    assert set_date(filled, a, base + timedelta(days=5)).status_code == 409
+    assert set_date(filled, a, base - timedelta(days=4)).status_code == 409
     assert set_date(filled, a, base).is_success  # its own date is fine
 
 
@@ -310,14 +337,18 @@ def test_different_meaning_can_be_next_day(filled, pair, music_db):  # noqa: F81
     assert set_date(filled, b, base + timedelta(days=1)).is_success
 
 
-def test_next_date_skips_taken_and_conflicting_days(filled, pair):  # noqa: F811
+def day(n):
+    return today() + timedelta(days=n)
+
+
+def test_next_date_skips_taken_and_conflicting_days(filled, pair, music_db):  # noqa: F811
     a, b = pair
+    fill_days(music_db, day(2), day(3), day(4))
     ok(filled.post(f"{API}/schedule/{a}/next-date"))
     ok(filled.post(f"{API}/schedule/{b}/next-date"))
-    assert dates(filled) == {
-        a: str(today() + timedelta(days=1)),
-        b: str(today() + timedelta(days=31)),
-    }
+    shown = dates(filled)
+    # Days 2-4 are taken, and day 5 is the first with 3 games between it and day 1
+    assert (shown[a], shown[b]) == (str(day(1)), str(day(5)))
 
 
 def test_dates_are_checked(filled, pair):  # noqa: F811

@@ -1,6 +1,5 @@
 import random
 import time
-from datetime import date, timedelta
 from itertools import combinations, permutations
 
 import pytest
@@ -8,12 +7,12 @@ import pytest
 from generator.algorithms.sampling_v1 import generate
 from generator.generate import to_json
 from generator.graph import Category, Graph, Link
-from generator.history import LINK_MIN_GAP, History, Use
+from generator.history import History, Use
 from generator.solver import solutions
 from generator.suggest import suggest
 
-TODAY = date(2027, 1, 1)
-FRESH = History([], TODAY)
+RECENT = 30
+FRESH = History([], RECENT)
 
 
 def make_graph(**categories):
@@ -132,7 +131,7 @@ def test_generated_games_are_valid(seed):
     for game in result.games:
         assert len(game.word_ids) == 16
         assert len({g.category.id for g in game.groups}) == 4
-        assert {g.category.is_topical for g in game.groups} == {True, False}
+        assert any(g.category.is_topical for g in game.groups)
         for group in game.groups:
             assert len(group.links) == 4
             assert all(x.category_id == group.category.id for x in group.links)
@@ -174,13 +173,18 @@ def test_avoids_known_games():
     assert again.games == []
 
 
+def test_every_category_can_be_topical():
+    graph = make_graph(A1=A, B1=B, C1=C, D1=D)
+    result = generate(graph, FRESH, 1, seconds=0.5, max_attempts=200)
+    assert len(result.games) == 1 and result.problem is None
+
+
 @pytest.mark.parametrize(
     "categories,message",
     [
         ({}, "There are 0"),
         ({"A1": A, "b": B, "c": C, "d": "d1 d2 d3"}, "There are 3"),
         ({"a": A, "b": B, "c": C, "d": D}, "need a topical"),
-        ({"A1": A, "B1": B, "C1": C, "D1": D}, "isn't topical"),
     ],
 )
 def test_explains_impossible_graphs(categories, message):
@@ -188,37 +192,40 @@ def test_explains_impossible_graphs(categories, message):
 
 
 def test_history_blocks_only_the_same_meaning():
-    history = History([Use(1, 10, TODAY - timedelta(days=1))], TODAY)
+    history = History([Use(1, 10, 1)], RECENT)
     assert history.is_blocked(1, 10)
     assert not history.is_blocked(1, 11)
     assert history.link_penalty(1, 11) < 0.001
 
 
+def test_history_blocks_the_last_n_games():
+    assert History([Use(1, 10, RECENT)], RECENT).is_blocked(1, 10)
+    assert not History([Use(1, 10, RECENT + 1)], RECENT).is_blocked(1, 10)
+    assert not History([Use(1, 10, 1)], 0).is_blocked(1, 10)
+
+
 def test_history_fades():
-    def penalties(days):
-        history = History([Use(1, 10, TODAY - timedelta(days=days))], TODAY)
+    def penalties(ago):
+        history = History([Use(1, 10, ago)], RECENT)
         return history.link_penalty(1, 10), history.category_penalty(10)
 
-    ages = [penalties(d) for d in (0, 40, 120, 1000)]
+    ages = [penalties(ago) for ago in (1, RECENT + 10, RECENT + 90, 1000)]
     for older, newer in zip(ages[1:], ages, strict=False):
         assert older[0] < newer[0] and older[1] < newer[1]
     assert ages[0] == (1, 1) and ages[-1][0] < 0.01
-    used = History([Use(1, 10, TODAY - timedelta(days=LINK_MIN_GAP))], TODAY)
-    assert not used.is_blocked(1, 10)
+    assert penalties(RECENT + 1)[0] == 1  # just allowed again
 
 
-def test_history_counts_scheduled_and_unscheduled_games():
-    assert History([Use(1, 10, TODAY + timedelta(days=5))], TODAY).is_blocked(1, 10)
-    assert History([Use(1, 10, None)], TODAY).is_blocked(1, 10)
-    old_and_new = [Use(1, 10, TODAY - timedelta(days=900)), Use(1, 10, TODAY)]
+def test_history_uses_the_most_recent_use():
+    old_and_new = [Use(1, 10, 900), Use(1, 10, 1)]
     for uses in permutations(old_and_new):
-        assert History(uses, TODAY).is_blocked(1, 10)
+        assert History(uses, RECENT).is_blocked(1, 10)
 
 
 def test_generated_games_respect_history():
     graph = synthetic(random.Random(5))
     blocked = {(x.word_id, x.category_id) for x in graph.links if x.id % 4 == 0}
-    history = History([Use(w, c, TODAY - timedelta(days=3)) for w, c in blocked], TODAY)
+    history = History([Use(w, c, 3) for w, c in blocked], RECENT)
     games = generate(graph, history, 10, rng=random.Random(1)).games
     assert games
     for game in games:

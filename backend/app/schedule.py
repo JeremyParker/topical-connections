@@ -1,5 +1,6 @@
 """Deciding which approved game is served on which day."""
 
+from bisect import bisect_left, bisect_right
 from datetime import date, timedelta
 from typing import Any
 
@@ -9,13 +10,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import aliased
 
-from generator.history import LINK_MIN_GAP
-
 from .auth import Contributor, require_role
 from .games import today
 from .models import Candidate, Category, GameEntry, PublishedGame, Word
 from .studio import Id
-from .topics import Db
+from .topics import CurrentTopic, Db
 
 SCHEDULE_LOCK = 4446
 PAST_DAYS = 7  # recently served games to list
@@ -82,7 +81,28 @@ def reuses(db: DbSession, game: PublishedGame) -> list[tuple[date, int, int]]:
     ).all()
 
 
-def check_date(db: DbSession, game: PublishedGame, day: date) -> None:
+def other_dates(db: DbSession, game: PublishedGame) -> list[date]:
+    """The dates of every other scheduled game, in order."""
+    return list(
+        db.scalars(
+            select(PublishedGame.serve_date)
+            .where(PublishedGame.serve_date.is_not(None), PublishedGame.id != game.id)
+            .order_by(PublishedGame.serve_date)
+        )
+    )
+
+
+def games_apart(dates: list[date], a: date, b: date) -> int:
+    """How far apart two days are in the schedule, counted in games: 1 for
+    neighbours, and one more for each of the sorted `dates` strictly between.
+
+    Withdrawing a game brings its neighbours closer, so it can leave two games
+    that share a meaning within the limit. Nothing rechecks that."""
+    first, last = sorted((a, b))
+    return 1 + bisect_left(dates, last) - bisect_right(dates, first)
+
+
+def check_date(db: DbSession, game: PublishedGame, day: date, recent_games: int) -> None:
     if day < today():
         raise HTTPException(409, "That date has passed.")
     if day > today() + timedelta(days=MAX_AHEAD):
@@ -92,14 +112,15 @@ def check_date(db: DbSession, game: PublishedGame, day: date) -> None:
     )
     if db.scalar(taken) is not None:
         raise HTTPException(409, f"There's already a game on {day}.")
+    dates = other_dates(db, game)
     for served, word_id, category_id in reuses(db, game):
-        if abs((day - served).days) < LINK_MIN_GAP:
+        if games_apart(dates, day, served) <= recent_games:
             word = db.get_one(Word, word_id).text.upper()
             category = db.get_one(Category, category_id).name.upper()
             raise HTTPException(
                 409,
                 f"{word} in {category} is also served on {served}. "
-                f"The same meaning can't repeat within {LINK_MIN_GAP} days.",
+                f"The same meaning can't repeat within {recent_games} games.",
             )
 
 
@@ -130,16 +151,16 @@ def get_schedule(db: Db) -> ScheduleOut:
 
 
 @router.put("/{game_id}", status_code=204)
-def set_date(game_id: Id, body: ScheduleIn, db: Db) -> None:
+def set_date(game_id: Id, body: ScheduleIn, db: Db, topic: CurrentTopic) -> None:
     game = get_changeable(db, game_id)
     if body.serve_date is not None:
-        check_date(db, game, body.serve_date)
+        check_date(db, game, body.serve_date, topic.generator.recent_games)
     game.serve_date = body.serve_date
     db.commit()
 
 
 @router.post("/{game_id}/next-date", status_code=204)
-def set_next_date(game_id: Id, db: Db) -> None:
+def set_next_date(game_id: Id, db: Db, topic: CurrentTopic) -> None:
     """Schedules a game on the first free day, from tomorrow, with no conflicts."""
     game = get_changeable(db, game_id)
     start = today() + timedelta(days=1)
@@ -150,10 +171,12 @@ def set_next_date(game_id: Id, db: Db) -> None:
             )
         )
     )
+    dates = other_dates(db, game)
     used = {served for served, _, _ in reuses(db, game)}
+    recent = topic.generator.recent_games
     for offset in range(MAX_AHEAD):
         day = start + timedelta(days=offset)
-        if day not in taken and all(abs((day - d).days) >= LINK_MIN_GAP for d in used):
+        if day not in taken and all(games_apart(dates, day, d) > recent for d in used):
             game.serve_date = day
             db.commit()
             return
