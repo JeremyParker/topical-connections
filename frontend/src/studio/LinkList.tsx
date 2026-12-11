@@ -2,11 +2,10 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import {
   Alert,
   Button,
-  Card,
   CheckIcon,
+  connectionSurface,
   Field,
   inputClass,
-  mutedClass,
   PencilIcon,
   XIcon,
 } from "../ui";
@@ -35,12 +34,12 @@ type Props = {
 
 type Draft = LinkFields & { name: string };
 
-const rowClass =
-  "grid items-start gap-2 border-t border-stone-300 py-3 first:border-t-0 dark:border-stone-700";
+const rowClass = "grid items-start gap-2 rounded-lg p-4";
 
 /** Connections, read-only except for the one being edited. Edits are a draft
  * until Done, and opening another row, or adding one, saves them first. The
- * row just added goes at the top, open. */
+ * row just added goes at the top, open. Each row has the color it would have
+ * in a game, and an edited row previews its new difficulty. */
 export default function LinkList({ rows, added, onChange }: Props) {
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null); // null: unchanged
@@ -160,10 +159,11 @@ export default function LinkList({ rows, added, onChange }: Props) {
   if (ordered.length === 0) return null;
 
   return (
-    <Card className="py-1">
-      <ul>
+    <div className="grid gap-2">
+      <ul className="grid gap-2">
         {ordered.map((row) => {
           const isOpen = row.linkId === editing && values;
+          const difficulty = (isOpen ? values : row.fields).difficulty_override ?? row.inherited;
           return (
             <li
               key={row.linkId}
@@ -171,8 +171,8 @@ export default function LinkList({ rows, added, onChange }: Props) {
                 if (el) rowEls.current.set(row.linkId, el);
                 else rowEls.current.delete(row.linkId);
               }}
-              className={`${rowClass} ${
-                row === first ? "-mx-4 bg-teal-50 px-4 dark:bg-teal-950/40" : ""
+              className={`${rowClass} ${connectionSurface(difficulty)} ${
+                row === first ? "ring-2 ring-accent ring-offset-2 dark:ring-accent-dark" : ""
               }`}
             >
               {isOpen ? (
@@ -188,7 +188,7 @@ export default function LinkList({ rows, added, onChange }: Props) {
                     />
                   </Field>
                   {renamed && (
-                    <p className={mutedClass}>
+                    <p className="text-sm text-stone-800">
                       This renames {row.name.toUpperCase()} everywhere it's used.
                     </p>
                   )}
@@ -209,21 +209,26 @@ export default function LinkList({ rows, added, onChange }: Props) {
                       onKeyDown={onEnter}
                     />
                   </div>
-                  {error && <Alert>{error}</Alert>}
+                  {error && <Alert className="font-semibold text-red-900">{error}</Alert>}
                   <div className="flex flex-wrap gap-2">
                     <Button
-                      variant="primary"
+                      variant="onColor"
                       className="flex items-center gap-1"
                       disabled={busy}
                       onClick={() => void done()}
                     >
                       <CheckIcon /> Done
                     </Button>
-                    <Button className="flex items-center gap-1" disabled={busy} onClick={close}>
+                    <Button
+                      variant="onColor"
+                      className="flex items-center gap-1"
+                      disabled={busy}
+                      onClick={close}
+                    >
                       <XIcon /> Cancel
                     </Button>
                     <Button
-                      variant="danger"
+                      variant="onColorDanger"
                       className="ml-auto"
                       disabled={busy}
                       aria-label={`Remove ${row.name}`}
@@ -247,6 +252,7 @@ export default function LinkList({ rows, added, onChange }: Props) {
                       if (el) pencils.current.set(row.linkId, el);
                       else pencils.current.delete(row.linkId);
                     }}
+                    variant="onColor"
                     className="flex size-10.5 items-center justify-center p-0"
                     aria-label={`Edit ${row.name}`}
                     disabled={busy}
@@ -261,18 +267,20 @@ export default function LinkList({ rows, added, onChange }: Props) {
         })}
       </ul>
       {editing === null && error && <Alert>{error}</Alert>}
-    </Card>
+    </div>
   );
 }
 
 function Difficulty({ fields, inherited }: { fields: LinkFields; inherited: number }) {
   if (fields.difficulty_override === null) {
-    return <span className={mutedClass}>Category default ({DIFFICULTIES[inherited]})</span>;
+    return (
+      <span className="text-sm text-stone-800">Category default ({DIFFICULTIES[inherited]})</span>
+    );
   }
   return (
     <span className="flex flex-wrap items-center gap-2">
       <DifficultyBadge difficulty={fields.difficulty_override} />
-      <span className={mutedClass}>overridden</span>
+      <span className="text-sm text-stone-800">overridden</span>
     </span>
   );
 }

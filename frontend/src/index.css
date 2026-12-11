@@ -9,6 +9,11 @@
   --color-group-1: var(--color-sky-300);
   --color-group-2: var(--color-orange-300);
   --color-group-3: var(--color-red-300);
+  /* Categories in the studio: dark versions of the group colors. White text on all. */
+  --color-category-0: var(--color-green-800);
+  --color-category-1: var(--color-sky-800);
+  --color-category-2: var(--color-orange-800);
+  --color-category-3: var(--color-red-800);
 }
 
 @media (prefers-color-scheme: dark) {

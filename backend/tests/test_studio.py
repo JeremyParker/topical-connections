@@ -155,6 +155,15 @@ def test_topical_is_derived_from_categories(studio):
     assert not ok(studio.get(f"{API}/words/{words['bass']['id']}"))["is_topical"]
 
 
+def test_word_list_shows_each_categorys_difficulty(studio):
+    hard = add_category(studio, "hard", difficulty=2)
+    easy = add_category(studio, "easy", difficulty=0)
+    add_words(studio, hard, "bass")
+    add_words(studio, easy, "bass")
+    [word] = ok(studio.get(f"{API}/words"))["items"]
+    assert [(c["id"], c["difficulty"]) for c in word["categories"]] == [(easy, 0), (hard, 2)]
+
+
 def test_lists_that_show_what_needs_work(studio):
     instruments, fish = add_category(studio), add_category(studio, "fish", False)
     add_words(studio, instruments, "bass", "drum", "viola", "horn")
