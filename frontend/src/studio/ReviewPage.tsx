@@ -7,6 +7,7 @@ import {
   Alert,
   Button,
   Card,
+  CategoryChip,
   Chip,
   Disclosure,
   Field,
@@ -281,9 +282,9 @@ function AlsoFitsWord({ id, topic, onAdded }: AlsoFitsWordProps) {
       <p className="flex flex-wrap items-center gap-1">
         Now in:
         {data.categories.map((c) => (
-          <Chip key={c.category_id} className="uppercase">
+          <CategoryChip key={c.category_id} difficulty={c.difficulty}>
             {c.name}
-          </Chip>
+          </CategoryChip>
         ))}
       </p>
       <AddMeaning word={data} topic={topic} onAdded={() => Promise.all([reload(), onAdded()])} />

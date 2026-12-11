@@ -1,10 +1,8 @@
 // The grid of words, and the bar a group becomes once it's found. The studio's
 // review page uses them too.
 
-import { Fragment, useState } from "react";
-import { Modal } from "../ui";
-
-const GROUP_COLORS = ["bg-group-0", "bg-group-1", "bg-group-2", "bg-group-3"];
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { GROUP_COLORS, Modal } from "../ui";
 
 type Word = { word_id: number; text: string };
 
@@ -30,11 +28,66 @@ export function Board({ words, selected, onToggle }: BoardProps) {
                 : "bg-stone-200 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700"
             }`}
           >
-            {w.text}
+            <FitText text={w.text} />
           </button>
         );
       })}
     </div>
+  );
+}
+
+// Below this, long words break across lines instead of shrinking further.
+const MIN_SCALE = 0.6;
+
+let canvas: CanvasRenderingContext2D | null = null;
+
+function textWidth(text: string, font: string): number {
+  canvas ??= document.createElement("canvas").getContext("2d");
+  if (!canvas) return 0;
+  canvas.font = font;
+  return canvas.measureText(text).width;
+}
+
+/** The text of a tile, shrunk if needed so that no word has to break across
+ * lines. Phrases can still wrap between their words. */
+function FitText({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [scale, setScale] = useState(1);
+
+  useLayoutEffect(() => {
+    const tile = ref.current?.parentElement;
+    if (!tile) return;
+    const measure = () => {
+      const style = getComputedStyle(tile);
+      // Half a pixel spare, as rounding can otherwise wrap a word that fits exactly
+      const room =
+        tile.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 0.5;
+      const size = parseFloat(style.fontSize);
+      // Tiles are uppercase, which canvas measurement doesn't apply. A hyphenated
+      // word may break after its hyphens, so each part needs to fit, not the whole.
+      const words = text
+        .toUpperCase()
+        .split(/\s+/)
+        .flatMap((word) => word.split(/(?<=-)/));
+      const widest = (scale: number) => {
+        const font = `${style.fontStyle} ${style.fontWeight} ${size * scale}px ${style.fontFamily}`;
+        return Math.max(...words.map((word) => textWidth(word, font)));
+      };
+      let scale = Math.min(1, room / (widest(1) || room));
+      // Text doesn't shrink exactly in proportion to its size, so check the result
+      while (scale > MIN_SCALE && widest(scale) > room) scale *= 0.98;
+      setScale(Math.max(MIN_SCALE, scale));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(tile);
+    return () => observer.disconnect();
+  }, [text]);
+
+  return (
+    <span ref={ref} style={scale < 1 ? { fontSize: `${scale}em` } : undefined}>
+      {text}
+    </span>
   );
 }
 

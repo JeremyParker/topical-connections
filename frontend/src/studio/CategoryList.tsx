@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Topic } from "../api";
-import { Alert, Button, Card, Chip, linkClass, mutedClass } from "../ui";
+import { Alert, Button, Card, categorySurface, Chip, linkClass, WordChip } from "../ui";
 import { MAX_CATEGORY_LENGTH, studio, WORDS_PER_GROUP } from "./api";
 import CategoryForm, { DifficultyBadge } from "./CategoryForm";
 import { useLoad } from "./hooks";
@@ -37,7 +37,7 @@ export default function CategoryList({ topic }: { topic: Topic }) {
         <ul className="grid grid-cols-1 gap-3">
           {data?.items.map((c) => (
             <li key={c.id}>
-              <Card className="grid gap-2">
+              <div className={`grid gap-2 rounded-lg p-4 ${categorySurface(c.difficulty)}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
                     to={`/studio/categories/${c.id}`}
@@ -49,16 +49,16 @@ export default function CategoryList({ topic }: { topic: Topic }) {
                   {c.is_topical && <Chip>Topical</Chip>}
                   {c.word_count < WORDS_PER_GROUP && <Chip tone="alert">Needs more words</Chip>}
                 </div>
-                {c.notes && <p className={`wrap-anywhere ${mutedClass}`}>{c.notes}</p>}
+                {c.notes && <p className="text-sm wrap-anywhere text-white/80">{c.notes}</p>}
                 <div className="flex flex-wrap gap-1">
                   {c.words.map((word) => (
-                    <Chip key={word} className="uppercase">
-                      {word}
-                    </Chip>
+                    <WordChip key={word}>{word}</WordChip>
                   ))}
-                  {c.words.length === 0 && <span className={mutedClass}>No words yet</span>}
+                  {c.words.length === 0 && (
+                    <span className="text-sm text-white/80">No words yet</span>
+                  )}
                 </div>
-              </Card>
+              </div>
             </li>
           ))}
         </ul>

@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Topic } from "../api";
-import { Alert, Button, Chip, Disclosure, linkClass, mutedClass } from "../ui";
+import { Alert, Button, categorySurface, Chip, Disclosure, linkClass } from "../ui";
 import { MAX_WORD_LENGTH, studio, WORDS_PER_GROUP } from "./api";
-import CategoryForm, { DifficultyBadge } from "./CategoryForm";
+import CategoryForm, { ALERT_ON_CATEGORY, DifficultyBadge } from "./CategoryForm";
 import Finder from "./Finder";
 import { useAction, useLoad } from "./hooks";
 import LinkList from "./LinkList";
@@ -39,18 +39,45 @@ export default function CategoryPage({ id, topic }: { id: number; topic: Topic }
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="min-w-0 uppercase">{data.name}</h1>
-        <DifficultyBadge difficulty={data.difficulty} />
-        {data.is_topical && <Chip>Topical</Chip>}
-      </div>
+      <section className={`grid gap-3 rounded-lg p-4 ${categorySurface(data.difficulty)}`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="min-w-0 uppercase">{data.name}</h1>
+          <DifficultyBadge difficulty={data.difficulty} />
+          {data.is_topical && <Chip>Topical</Chip>}
+        </div>
+        {data.notes && <p className="text-sm wrap-anywhere text-white/80">{data.notes}</p>}
+        <p>
+          {data.word_count} {data.word_count === 1 ? "word" : "words"}.
+          {data.word_count < WORDS_PER_GROUP &&
+            " A category needs at least 4 to be used in a game."}
+          {data.word_count === WORDS_PER_GROUP && " One more would let games vary."}
+        </p>
+        <Disclosure label="Edit category" summaryClass="text-white underline underline-offset-2">
+          <CategoryForm
+            topic={topic}
+            initial={data}
+            submitLabel="Save category"
+            onCategory
+            onSubmit={async (fields) => {
+              setSaved(false);
+              await studio.updateCategory(id, fields);
+              await reload();
+              setSaved(true);
+            }}
+          />
+          <p role="status">{saved && "Saved."}</p>
+          {remove.error && <Alert className={ALERT_ON_CATEGORY}>{remove.error}</Alert>}
+          <Button
+            variant="inverseDanger"
+            className="justify-self-start"
+            disabled={remove.busy}
+            onClick={confirmDelete}
+          >
+            Delete category
+          </Button>
+        </Disclosure>
+      </section>
       {error && <Alert>{error}</Alert>}
-      {data.notes && <p className={`wrap-anywhere ${mutedClass}`}>{data.notes}</p>}
-      <p>
-        {data.word_count} {data.word_count === 1 ? "word" : "words"}.
-        {data.word_count < WORDS_PER_GROUP && " A category needs at least 4 to be used in a game."}
-        {data.word_count === WORDS_PER_GROUP && " One more would let games vary."}
-      </p>
       <Finder
         label="Add a word"
         placeholder="Type a word or phrase, then Enter"
@@ -85,36 +112,13 @@ export default function CategoryPage({ id, topic }: { id: number; topic: Topic }
               <Link to={`/studio/words/${w.word_id}`} className={`uppercase ${linkClass}`}>
                 {w.text}
               </Link>
-              <span className={`ml-2 ${mutedClass}`}>
+              <span className="ml-2 text-sm text-stone-800">
                 {w.meanings} {w.meanings === 1 ? "meaning" : "meanings"}
               </span>
             </span>
           ),
         }))}
       />
-      <Disclosure label="Edit category">
-        <CategoryForm
-          topic={topic}
-          initial={data}
-          submitLabel="Save category"
-          onSubmit={async (fields) => {
-            setSaved(false);
-            await studio.updateCategory(id, fields);
-            await reload();
-            setSaved(true);
-          }}
-        />
-        <p role="status">{saved && "Saved."}</p>
-        {remove.error && <Alert>{remove.error}</Alert>}
-        <Button
-          variant="danger"
-          className="justify-self-start"
-          disabled={remove.busy}
-          onClick={confirmDelete}
-        >
-          Delete category
-        </Button>
-      </Disclosure>
     </>
   );
 }

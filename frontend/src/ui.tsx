@@ -1,9 +1,28 @@
 import { type ComponentProps, type ReactNode, useEffect, useRef } from "react";
 
 export const inputClass =
-  "min-h-10.5 w-full min-w-0 rounded-md border border-stone-400 bg-white px-3 py-2 dark:border-stone-600 dark:bg-stone-900";
+  "min-h-10.5 w-full min-w-0 rounded-md border border-stone-400 bg-white px-3 py-2 text-stone-900 dark:border-stone-600 dark:bg-stone-900 dark:text-stone-100";
 export const linkClass = "text-accent underline underline-offset-2 dark:text-accent-dark";
 export const mutedClass = "text-sm text-stone-600 dark:text-stone-400";
+
+// By difficulty, easiest first. Group colors are those of the game; category
+// colors are dark versions of them.
+export const GROUP_COLORS = ["bg-group-0", "bg-group-1", "bg-group-2", "bg-group-3"];
+const CATEGORY_COLORS = ["bg-category-0", "bg-category-1", "bg-category-2", "bg-category-3"];
+
+/** Categories: white on a dark version of their difficulty's color. */
+export function categorySurface(difficulty: number) {
+  return `${CATEGORY_COLORS[difficulty]} text-white [&_:focus-visible]:outline-white [&_a]:text-white`;
+}
+
+/** Connections between a word and a category: the color they'd have in a game. */
+export function connectionSurface(difficulty: number) {
+  return `${GROUP_COLORS[difficulty]} text-stone-950 [&_:focus-visible]:outline-stone-950 [&_a]:text-stone-950`;
+}
+
+/** Words: black on white, in light and dark mode alike. */
+export const wordSurface =
+  "border border-stone-300 bg-white text-stone-950 dark:border-stone-600 [&_:focus-visible]:outline-accent [&_a]:text-stone-950";
 
 const BUTTONS = {
   primary:
@@ -11,6 +30,12 @@ const BUTTONS = {
   plain: "border-stone-400 hover:bg-stone-200 dark:border-stone-600 dark:hover:bg-stone-800",
   danger:
     "border-red-700 text-red-700 hover:bg-red-100 dark:border-red-400 dark:text-red-300 dark:hover:bg-red-950",
+  // On a category surface
+  inverse: "border-white/70 text-white hover:bg-white/15",
+  inverseDanger: "border-white bg-white text-red-800 hover:bg-red-50",
+  // On a connection or word surface
+  onColor: "border-stone-950/40 bg-white/70 text-stone-950 hover:bg-white",
+  onColorDanger: "border-red-800 bg-white/70 text-red-800 hover:bg-white",
 };
 
 type ButtonProps = ComponentProps<"button"> & { variant?: keyof typeof BUTTONS };
@@ -45,7 +70,7 @@ export function Card({ className = "", ...props }: ComponentProps<"div">) {
 }
 
 const CHIPS = {
-  plain: "bg-stone-200 dark:bg-stone-800",
+  plain: "bg-stone-200 text-stone-900 dark:bg-stone-800 dark:text-stone-100",
   accent: "bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200",
   warning: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
   alert: "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200",
@@ -63,18 +88,52 @@ export function Chip({ tone = "plain", className = "", children }: ChipProps) {
   );
 }
 
-export function Alert({ children }: { children: ReactNode }) {
+export function WordChip({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="text-red-700 dark:text-red-300">
+    <span
+      className={`inline-block max-w-full rounded px-2 py-0.5 text-sm wrap-anywhere uppercase ${wordSurface}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function CategoryChip({
+  difficulty,
+  children,
+}: {
+  difficulty: number;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={`inline-block max-w-full rounded px-2 py-0.5 text-sm wrap-anywhere uppercase ${categorySurface(difficulty)}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function Alert({
+  className = "text-red-700 dark:text-red-300",
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <p role="alert" className={className}>
       {children}
     </p>
   );
 }
 
-export function Disclosure({ label, children }: { label: string; children: ReactNode }) {
+type DisclosureProps = { label: string; summaryClass?: string; children: ReactNode };
+
+export function Disclosure({ label, summaryClass = linkClass, children }: DisclosureProps) {
   return (
     <details>
-      <summary className={`w-fit py-2 ${linkClass}`}>{label}</summary>
+      <summary className={`w-fit py-2 ${summaryClass}`}>{label}</summary>
       <div className="grid gap-4 pt-2">{children}</div>
     </details>
   );
