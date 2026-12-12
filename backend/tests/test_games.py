@@ -66,13 +66,26 @@ def test_next_game_is_made_once_and_kept_until_decided(filled, music_db):
     assert next_game(filled)["candidate_id"] != first["candidate_id"]
 
 
+def waiting(client):
+    return ok(client.get(f"{API}/candidates/waiting"))["candidate_id"]
+
+
+def test_waiting_game_only_looks(filled, music_db):
+    assert waiting(filled) is None
+    assert candidates(music_db) == []
+    made = next_game(filled)["candidate_id"]
+    assert waiting(filled) == made
+    music_db.execute(update(Candidate).values(status="rejected"))
+    music_db.commit()
+    assert waiting(filled) is None
+
+
 def test_reviewers_get_games_that_share_no_meaning(filled, reviewer_two, music_db):
     mine, theirs = next_game(filled), next_game(reviewer_two)
     assert mine["candidate_id"] != theirs["candidate_id"]
     a, b = candidates(music_db)
     assert not meanings(a) & meanings(b)
-    pending = ok(reviewer_two.get(f"{API}/candidates"))["items"]
-    assert [c["id"] for c in pending] == [theirs["candidate_id"]]
+    assert waiting(reviewer_two) == theirs["candidate_id"]
 
 
 def test_rejected_meanings_are_free_again(filled, music_db):

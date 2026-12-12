@@ -43,7 +43,7 @@ export default function Studio({ topic, isAdmin }: { topic: Topic; isAdmin: bool
         <Route path="categories/:id" element={<KeyedCategory topic={topic} />} />
         <Route path="words" element={<WordList />} />
         <Route path="words/:id" element={<KeyedWord topic={topic} />} />
-        <Route path="games" element={<Games isAdmin={isAdmin} />} />
+        <Route path="games" element={<Games topic={topic} />} />
         <Route path="games/:id" element={<KeyedReview topic={topic} />} />
         {isAdmin && <Route path="queue" element={<QueuePage />} />}
         <Route path="*" element={<p>Page not found.</p>} />

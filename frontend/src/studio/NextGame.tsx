@@ -1,13 +1,11 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { Alert, Button } from "../ui";
 import { studio } from "./api";
 import { useAction } from "./hooks";
 
-/** Opens the reviewer's next game. The server makes one if none is waiting for
- * them, avoiding every meaning already approved or waiting for someone else. */
-export default function NextGame() {
-  const navigate = useNavigate();
+/** Makes the reviewer's next game, avoiding every meaning already approved or
+ * waiting for someone else, then calls onMade to show it. */
+export default function NextGame({ onMade }: { onMade: () => unknown }) {
   const { busy, error, run } = useAction();
   const [problem, setProblem] = useState("");
 
@@ -16,7 +14,7 @@ export default function NextGame() {
       setProblem("");
       const { candidate_id, problem } = await studio.nextGame();
       if (candidate_id === null) setProblem(problem ?? "No game could be made.");
-      else navigate(`/studio/games/${candidate_id}`);
+      else await onMade();
     });
   }
 

@@ -17,7 +17,7 @@ from generator.suggest import suggest
 
 from .auth import Contributor, require_role
 from .generation import SelectionContext
-from .models import Candidate, Category, GameEntry, Link, PublishedGame, Word
+from .models import Candidate, Category, GameEntry, Link, PublishedGame, User, Word
 from .topics import CurrentTopic, Db, Selector
 
 GENERATION_LOCK = 4445
@@ -34,6 +34,10 @@ router = APIRouter(
 class NextOut(BaseModel):
     candidate_id: int | None
     problem: str | None  # why there's no game, for contributors to act on
+
+
+class WaitingOut(BaseModel):
+    candidate_id: int | None
 
 
 class CategoryLink(BaseModel):
@@ -116,18 +120,30 @@ def word_ids(game: dict[str, Any]) -> frozenset[int]:
     return frozenset(w["word_id"] for group in game["groups"] for w in group["words"])
 
 
+def waiting_for(db: DbSession, user: User) -> int | None:
+    """The reviewer's oldest game waiting for review. There's at most one, as a
+    new one is only made when none is waiting."""
+    return db.scalar(
+        select(Candidate.id)
+        .where(Candidate.status == "pending", Candidate.assigned_to == user.id)
+        .order_by(Candidate.created_at, Candidate.id)
+        .limit(1)
+    )
+
+
+@router.get("/candidates/waiting")
+def waiting(db: Db, user: Contributor) -> WaitingOut:
+    """Only looks, so opening the games page never makes a game."""
+    return WaitingOut(candidate_id=waiting_for(db, user))
+
+
 @router.post("/candidates/next")
 def next_candidate(db: Db, user: Contributor, topic: CurrentTopic, selector: Selector) -> NextOut:
     """The reviewer's oldest game waiting for review, or a new one made for them
     now, so that it avoids every meaning approved or waiting for someone else."""
     # One at a time, so that each sees the games made before it
     db.execute(select(func.pg_advisory_xact_lock(GENERATION_LOCK)))
-    waiting = db.scalar(
-        select(Candidate.id)
-        .where(Candidate.status == "pending", Candidate.assigned_to == user.id)
-        .order_by(Candidate.created_at, Candidate.id)
-        .limit(1)
-    )
+    waiting = waiting_for(db, user)
     if waiting is not None:
         db.commit()
         return NextOut(candidate_id=waiting, problem=None)

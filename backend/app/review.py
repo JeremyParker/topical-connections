@@ -3,12 +3,11 @@ guesses, and the finished play is recorded and rechecked here. The score and
 other reviews are only sent once it's recorded."""
 
 from copy import deepcopy
-from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session as DbSession
 
@@ -23,25 +22,11 @@ from .play import MAX_MISTAKES, play_problem, progress, shuffled
 from .studio import Id, LongText, lock_graph
 from .topics import Db
 
-PAGE_SIZE = 50
-
 router = APIRouter(
     prefix="/api/{topic_slug}/studio/candidates",
     tags=["review"],
     dependencies=[Depends(require_role("contributor", "admin"))],
 )
-
-
-class CandidateItem(BaseModel):
-    id: int
-    status: str
-    created_at: datetime
-    play: Literal["not_started", "finished"]  # by the current user; only finished plays are kept
-
-
-class CandidatePage(BaseModel):
-    total: int
-    items: list[CandidateItem]
 
 
 class PlayOut(BaseModel):
@@ -185,44 +170,6 @@ def detail(db: DbSession, candidate: Candidate, play: ReviewPlay | None) -> Cand
 
 
 # --- playing ---
-
-
-@router.get("")
-def list_candidates(
-    db: Db,
-    user: Contributor,
-    status: Literal["pending", "approved", "rejected"] = "pending",
-    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
-) -> CandidatePage:
-    if status == "approved" and user.role != "admin":
-        raise HTTPException(403, "Only admins can see what's coming up.")
-    where = Candidate.status == status
-    if status == "pending":
-        where &= Candidate.assigned_to == user.id  # each reviewer has their own
-    rows = db.execute(
-        select(Candidate, ReviewPlay)
-        .outerjoin(
-            ReviewPlay,
-            (ReviewPlay.candidate_id == Candidate.id) & (ReviewPlay.user_id == user.id),
-        )
-        .where(where)
-        .order_by(Candidate.score.desc(), Candidate.id)
-        .offset(offset)
-        .limit(PAGE_SIZE)
-    )
-
-    def play_state(candidate: Candidate, play: ReviewPlay | None) -> str:
-        return "finished" if is_finished(candidate, play) else "not_started"
-
-    return CandidatePage(
-        total=db.scalar(select(func.count()).select_from(Candidate).where(where)),
-        items=[
-            CandidateItem(
-                id=c.id, status=c.status, created_at=c.created_at, play=play_state(c, play)
-            )
-            for c, play in rows
-        ],
-    )
 
 
 @router.get("/{candidate_id}")
