@@ -70,7 +70,6 @@ def test_groups_are_sent_but_the_score_only_once_played(filled, game):  # noqa: 
     assert all(g["examples"] == [None] * 4 for g in shown["groups"])
     assert shown["play"] is None and shown["answers"] is None
     assert {w["word_id"] for w in shown["board"]} == {w for g in groups for w in g}
-    assert ok(filled.get(f"{API}/candidates"))["items"][0]["play"] == "not_started"
 
 
 def test_examples_are_current(filled, game, music_db):  # noqa: F811
@@ -89,7 +88,6 @@ def test_winning(filled, game):  # noqa: F811
     assert state["play"] == {"guesses": [sorted(g) for g in winning(game)], "gave_up": False}
     assert state["answers"]["game"]["groups"] == game.game["groups"]
     assert state["answers"]["problems"] == []
-    assert ok(filled.get(f"{API}/candidates"))["items"][0]["play"] == "finished"
 
 
 def test_losing_needs_every_mistake(filled, game):  # noqa: F811

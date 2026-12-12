@@ -56,12 +56,6 @@ export type Game = {
   red_herrings: { name: string; words: string[] }[];
 };
 export type CandidateStatus = "pending" | "approved" | "rejected";
-export type Candidate = {
-  id: number;
-  status: CandidateStatus;
-  created_at: string;
-  play: "not_started" | "finished";
-};
 export type CandidateDetail = {
   id: number;
   status: CandidateStatus;
@@ -122,8 +116,7 @@ export const studio = {
   deleteLink: (id: number) => call<void>("DELETE", `/studio/links/${id}`),
 
   nextGame: () => call<NextGame>("POST", "/studio/candidates/next"),
-  candidates: (status: CandidateStatus, offset: number) =>
-    call<Page<Candidate>>("GET", `/studio/candidates?status=${status}&offset=${offset}`),
+  waiting: () => call<{ candidate_id: number | null }>("GET", "/studio/candidates/waiting"),
   candidate: (id: number) => call<CandidateDetail>("GET", `/studio/candidates/${id}`),
   recordReview: (id: number, guesses: number[][], gave_up: boolean) =>
     call<CandidateDetail>("POST", `/studio/candidates/${id}/play`, { guesses, gave_up }),

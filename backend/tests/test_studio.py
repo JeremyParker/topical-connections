@@ -66,7 +66,7 @@ ROUTES = [
     ("PATCH", "/links/1"),
     ("DELETE", "/links/1"),
     ("POST", "/candidates/next"),
-    ("GET", "/candidates"),
+    ("GET", "/candidates/waiting"),
     ("GET", "/suggestions"),
     ("GET", "/candidates/1"),
     ("POST", "/candidates/1/play"),
@@ -74,7 +74,7 @@ ROUTES = [
     ("GET", "/queue"),
     ("DELETE", "/queue/1"),
 ]
-ADMIN_ROUTES = [("GET", "/queue"), ("DELETE", "/queue/1"), ("GET", "/candidates?status=approved")]
+ADMIN_ROUTES = [("GET", "/queue"), ("DELETE", "/queue/1")]
 
 
 def test_access_checks_cover_every_route(app):

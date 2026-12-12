@@ -23,7 +23,13 @@ import NextGame from "./NextGame";
 
 type Played = NonNullable<CandidateDetail["play"]>;
 
-export default function ReviewPage({ id, topic }: { id: number; topic: Topic }) {
+type Props = {
+  id: number;
+  topic: Topic;
+  onNext?: () => unknown; // on the games page, which shows the next game in place
+};
+
+export default function ReviewPage({ id, topic, onNext }: Props) {
   const { data, error, reload } = useLoad(() => studio.candidate(id), [id]);
   const { busy, error: failed, run } = useAction();
 
@@ -59,11 +65,15 @@ export default function ReviewPage({ id, topic }: { id: number; topic: Topic }) 
       ) : (
         <Play data={data} onRecorded={reload} />
       )}
-      <p>
-        <Link to="/studio/games" className={linkClass}>
-          Back to games
-        </Link>
-      </p>
+      {onNext ? (
+        data.status !== "pending" && <NextGame onMade={onNext} />
+      ) : (
+        <p>
+          <Link to="/studio/games" className={linkClass}>
+            Back to games
+          </Link>
+        </p>
+      )}
     </>
   );
 }
@@ -220,7 +230,6 @@ function Finished({ data, played, answers, topic, busy, act, reload }: FinishedP
         </Card>
       )}
       {data.status === "approved" && <p>It’s in the queue.</p>}
-      {data.status !== "pending" && <NextGame />}
     </>
   );
 }
