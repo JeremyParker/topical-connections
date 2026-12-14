@@ -6,6 +6,7 @@ from sqlalchemy import select, update
 
 from app import games
 from app.models import Candidate, GameEntry, Link, PublishedGame, User, Word
+from app.review import publish
 
 from .conftest import RECENT_GAMES
 from .test_auth import sign_in
@@ -100,6 +101,18 @@ def test_rejected_meanings_are_free_again(filled, music_db):
     assert not any(history.is_blocked(w, c) for w, c in meanings(saved))
 
 
+def test_candidates_record_when_each_meaning_was_auditioned(filled, music_db):
+    made = next_game(filled)
+    music_db.rollback()
+    candidate = music_db.get_one(Candidate, made["candidate_id"])
+    used = {w["link_id"] for g in candidate.game["groups"] for w in g["words"]}
+    links = music_db.scalars(select(Link)).all()
+    assert {x.id: x.last_auditioned_at for x in links if x.id in used} == dict.fromkeys(
+        used, candidate.created_at
+    )
+    assert all(x.last_auditioned_at is None for x in links if x.id not in used)
+
+
 def test_empty_graph_explains_itself(studio):  # noqa: F811
     made = next_game(studio)
     assert made["candidate_id"] is None
@@ -142,6 +155,22 @@ def test_published_meanings_are_not_reused(filled, music_db):
     assert used and not used & {x.id for x in links}
 
 
+def test_only_approved_games_are_known_to_be_published(filled, music_db):
+    generate(filled, music_db, 1)
+    pending = next_game(filled)
+    rejected, waiting = (games.word_ids(c["game"]) for c in candidates(music_db))
+    music_db.execute(
+        update(Candidate).where(Candidate.id == pending["candidate_id"]).values(status="approved")
+    )
+    publish(music_db, music_db.get_one(Candidate, pending["candidate_id"]))
+    music_db.commit()
+
+    history = games.load_history(music_db, RECENT_GAMES)
+    assert history.is_published(waiting)
+    assert not history.is_published(rejected)
+    assert not history.is_published(waiting - {min(waiting)})
+
+
 def test_history_follows_the_queue(filled, music_db):
     """Scheduled games by date, then unscheduled ones in order of approval,
     then games waiting for review. The new game goes after them all."""
@@ -164,7 +193,7 @@ def test_history_follows_the_queue(filled, music_db):
         )
     words = [{"word_id": pending[0], "link_id": links[3].id, "text": "x"}]
     game = {"groups": [{"category_id": pending[1], "name": "x", "words": words}]}
-    music_db.add(Candidate(game=game, score=0, algorithm="sampling-v1"))
+    music_db.add(Candidate(game=game, algorithm="sampling-v1"))
     music_db.commit()
 
     def blocked(recent):

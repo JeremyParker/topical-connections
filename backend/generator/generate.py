@@ -106,7 +106,8 @@ def evaluate(graph: Graph, history: History, picked: dict[int, list[Link]]) -> G
 
 
 def to_json(graph: Graph, game: Game) -> dict[str, Any]:
-    """A self-contained copy of the game, unaffected by later edits."""
+    """A self-contained copy of the game, unaffected by later edits. It's the
+    same whatever algorithm made the game, so it holds only the game itself."""
     return {
         "groups": [
             {
@@ -120,17 +121,5 @@ def to_json(graph: Graph, game: Game) -> dict[str, Any]:
                 ],
             }
             for g in game.groups
-        ],
-        "scores": game.scores,
-        "decoys": [
-            {
-                "word": graph.words[word],
-                "also_fits": [graph.categories[c].name for c in categories],
-            }
-            for word, categories in game.decoys.items()
-        ],
-        "red_herrings": [
-            {"name": graph.categories[c].name, "words": [graph.words[w] for w in words]}
-            for c, words in game.red_herrings.items()
         ],
     }

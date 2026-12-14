@@ -21,17 +21,25 @@ class History:
 
     Meanings are tracked by word and category, so a word can be reused at any
     time with a different category. A meaning used in any of the last
-    `recent_games` games can't be used again.
+    `recent_games` games can't be used again. The words of each published game
+    are known too, so that none is repeated exactly.
     """
 
-    def __init__(self, uses: Iterable[Use], recent_games: int):
+    def __init__(
+        self, uses: Iterable[Use], recent_games: int, published: Iterable[frozenset[int]] = ()
+    ):
         self.recent_games = recent_games
+        self._published = frozenset(published)
         self._link_ago: dict[tuple[int, int], int] = defaultdict(lambda: 10**6)
         self._category_ago: dict[int, int] = defaultdict(lambda: 10**6)
         for use in uses:
             key = (use.word_id, use.category_id)
             self._link_ago[key] = min(self._link_ago[key], use.ago)
             self._category_ago[use.category_id] = min(self._category_ago[use.category_id], use.ago)
+
+    def is_published(self, words: frozenset[int]) -> bool:
+        """Whether a queued or served game had exactly these words."""
+        return words in self._published
 
     def is_blocked(self, word_id: int, category_id: int) -> bool:
         return self._link_ago[word_id, category_id] <= self.recent_games

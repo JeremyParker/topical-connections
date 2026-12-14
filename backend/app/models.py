@@ -136,6 +136,9 @@ class Link(Created, Base):
     difficulty_override: Mapped[int | None]
     example_sentence: Mapped[str | None]
     deleted_at: Mapped[datetime | None]
+    # When a game for review last used this meaning, so that old candidates
+    # needn't be kept to know it
+    last_auditioned_at: Mapped[datetime | None]
 
 
 class Contribution(Created, Base):
@@ -165,7 +168,6 @@ class Candidate(Created, Base):
     )
 
     game: Mapped[dict[str, Any]]
-    score: Mapped[float]
     status: Mapped[str] = mapped_column(String(20), server_default="pending", index=True)
     # Who it's waiting for, while pending. Each reviewer gets their own games.
     assigned_to: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)

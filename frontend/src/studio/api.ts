@@ -51,9 +51,6 @@ export type Game = {
     is_topical: boolean;
     words: { word_id: number; link_id: number; text: string }[];
   }[];
-  scores: Record<string, number>;
-  decoys: { word: string; also_fits: string[] }[];
-  red_herrings: { name: string; words: string[] }[];
 };
 export type CandidateStatus = "pending" | "approved" | "rejected";
 export type CandidateDetail = {
@@ -65,7 +62,6 @@ export type CandidateDetail = {
   play: { guesses: number[][]; gave_up: boolean } | null; // the reviewer's, once finished
   answers: {
     game: Game;
-    score: number;
     problems: string[];
     reviews: { reviewer: string; verdict: "approve" | "reject"; feedback: string | null }[];
   } | null;

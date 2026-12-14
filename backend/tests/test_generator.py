@@ -167,9 +167,8 @@ def test_avoids_known_games():
     graph = make_graph(A1=A, b=B, c=C, d=D)
     first = generate(graph, FRESH, 5, seconds=0.5, max_attempts=200)
     assert len(first.games) == 1
-    again = generate(
-        graph, FRESH, 5, avoid={first.games[0].word_ids}, seconds=0.5, max_attempts=200
-    )
+    published = History([], RECENT, [first.games[0].word_ids])
+    again = generate(graph, published, 5, seconds=0.5, max_attempts=200)
     assert again.games == []
 
 
@@ -236,11 +235,22 @@ def test_generated_games_respect_history():
 def test_decoys_and_red_herrings():
     graph = make_graph(A1=f"{A} b1", b=B, c=C, d=D, herring="a1 b2 c1", nothing="a2 b3")
     game = generate(graph, FRESH, 1, seconds=0.5, max_attempts=500).games[0]
+    [b1] = ids(graph, "b1")
+    names = {c.name: c.id for c in graph.categories.values()}
+    if any(link.word_id == b1 for g in game.groups for link in g.links):
+        assert game.decoys[b1] == [names["A1"]]
+    assert list(game.red_herrings) == [names["herring"]]
+    assert sorted(graph.words[w] for w in game.red_herrings[names["herring"]]) == ["a1", "b2", "c1"]
+
+
+def test_saved_games_hold_only_the_game():
+    """Whatever algorithm made it, so nothing about how it was scored."""
+    graph = make_graph(A=A, b=B, c=C, d=D)
+    game = generate(graph, FRESH, 1, seconds=0.5, max_attempts=500).games[0]
     data = to_json(graph, game)
-    if "b1" in [w["text"] for g in data["groups"] if g["name"] == "b" for w in g["words"]]:
-        assert {"word": "b1", "also_fits": ["A1"]} in data["decoys"]
-    assert [h["name"] for h in data["red_herrings"]] == ["herring"]
-    assert sorted(data["red_herrings"][0]["words"]) == ["a1", "b2", "c1"]
+    assert list(data) == ["groups"]
+    assert set(data["groups"][0]) == {"category_id", "name", "difficulty", "is_topical", "words"}
+    assert set(data["groups"][0]["words"][0]) == {"word_id", "link_id", "text"}
 
 
 def test_group_difficulty_is_its_hardest_word():

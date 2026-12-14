@@ -1,5 +1,5 @@
 """Reviewing candidates. Reviewers play each one as players do: the browser checks
-guesses, and the finished play is recorded and rechecked here. The score and
+guesses, and the finished play is recorded and rechecked here. The answers and
 other reviews are only sent once it's recorded."""
 
 from copy import deepcopy
@@ -42,7 +42,6 @@ class ReviewOut(BaseModel):
 
 class Answers(BaseModel):
     game: dict[str, Any]
-    score: float
     problems: list[str]  # why it can't be approved as it stands
     reviews: list[ReviewOut]
 
@@ -146,7 +145,6 @@ def detail(db: DbSession, candidate: Candidate, play: ReviewPlay | None) -> Cand
         )
         answers = Answers(
             game=game,
-            score=candidate.score,
             problems=problems,
             reviews=[
                 ReviewOut(
