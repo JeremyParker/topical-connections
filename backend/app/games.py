@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session as DbSession
 
 from generator import algorithms
@@ -79,7 +79,8 @@ def today() -> date:
 
 def load_history(db: DbSession, recent_games: int) -> History:
     """Meanings used by approved games and by games waiting for review, as seen
-    from the end of the queue, where a new game goes.
+    from the end of the queue, where a new game goes, and the words of each
+    approved game.
     The queue is served games by date, then queued ones in order of approval,
     which is the order they'll be served, then games waiting for review in the
     order they were made."""
@@ -108,7 +109,8 @@ def load_history(db: DbSession, recent_games: int) -> History:
         for i, game in enumerate(queue)
         for word, category in game
     ]
-    return History(uses, recent_games)
+    approved = [frozenset(word for word, _ in entries[game_id]) for game_id in published]
+    return History(uses, recent_games, approved)
 
 
 def meanings(game: dict[str, Any]) -> list[tuple[int, int]]:
@@ -140,7 +142,8 @@ def waiting(db: Db, user: Contributor) -> WaitingOut:
 @router.post("/candidates/next")
 def next_candidate(db: Db, user: Contributor, topic: CurrentTopic, selector: Selector) -> NextOut:
     """The reviewer's oldest game waiting for review, or a new one made for them
-    now, so that it avoids every meaning approved or waiting for someone else."""
+    now, so that it avoids every meaning approved or waiting for someone else,
+    and never repeats an approved game exactly."""
     # One at a time, so that each sees the games made before it
     db.execute(select(func.pg_advisory_xact_lock(GENERATION_LOCK)))
     waiting = waiting_for(db, user)
@@ -150,22 +153,21 @@ def next_candidate(db: Db, user: Contributor, topic: CurrentTopic, selector: Sel
 
     graph = load_graph(db)
     history = load_history(db, topic.generator.recent_games)
-    avoid = {word_ids(game) for game in db.scalars(select(Candidate.game))}
     name = selector.choose(SelectionContext(topic, user.id))
-    result = algorithms.get(name).generate(graph, history, 1, avoid=avoid)
+    result = algorithms.get(name).generate(graph, history, 1)
     if not result.games and name != algorithms.DEFAULT:
         # Don't leave reviewers waiting on an experiment
         log.warning("%s made no game for %r; using %s", name, topic.slug, algorithms.DEFAULT)
         name = algorithms.DEFAULT
-        result = algorithms.get(name).generate(graph, history, 1, avoid=avoid)
+        result = algorithms.get(name).generate(graph, history, 1)
     if not result.games:
         db.commit()
         return NextOut(candidate_id=None, problem=result.problem or "No game could be made.")
     game = result.games[0]
-    candidate = Candidate(
-        game=to_json(graph, game), score=game.score, assigned_to=user.id, algorithm=name
-    )
+    candidate = Candidate(game=to_json(graph, game), assigned_to=user.id, algorithm=name)
     db.add(candidate)
+    link_ids = [link.id for group in game.groups for link in group.links]
+    db.execute(update(Link).where(Link.id.in_(link_ids)).values(last_auditioned_at=func.now()))
     db.commit()
     return NextOut(candidate_id=candidate.id, problem=None)
 

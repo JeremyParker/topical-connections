@@ -3,7 +3,6 @@
 import random
 import time
 from collections import Counter
-from collections.abc import Collection
 
 from ..generate import Game, Result, available_links, evaluate, why_impossible
 from ..graph import GROUP_SIZE, GROUPS, Graph, Link
@@ -24,9 +23,8 @@ class SamplingV1:
         count: int,
         *,
         rng: random.Random | None = None,
-        avoid: Collection[frozenset[int]] = (),
     ) -> Result:
-        return generate(graph, history, count, rng=rng, avoid=avoid)
+        return generate(graph, history, count, rng=rng)
 
 
 def generate(
@@ -35,19 +33,18 @@ def generate(
     count: int,
     *,
     rng: random.Random | None = None,
-    avoid: Collection[frozenset[int]] = (),
     seconds: float = 3.0,
     max_attempts: int = 20_000,
 ) -> Result:
     """Returns up to `count` varied games, best first, never repeating the exact
-    set of words of any in `avoid`."""
+    set of words of a published game."""
     rng = rng or random.Random()
     stats: Counter[str] = Counter()
     pools = available_links(graph, history)
     if problem := why_impossible(graph, pools):
         return Result([], dict(stats), problem)
 
-    seen = set(avoid)
+    seen: set[frozenset[int]] = set()  # so that the pool holds each game once
     pool: list[Game] = []
     deadline = time.monotonic() + seconds
     while (
@@ -66,7 +63,7 @@ def generate(
                 stats["not_enough_words"] += 1
                 continue
             words = frozenset(link.word_id for links in picked.values() for link in links)
-            if words in seen:
+            if words in seen or history.is_published(words):
                 stats["repeats"] += 1
                 continue
             if len(solutions(graph, words)) != 1:

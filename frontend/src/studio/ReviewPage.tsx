@@ -159,8 +159,7 @@ function Finished({ data, played, answers, topic, busy, act, reload }: FinishedP
     <>
       <p>
         {result.won ? "You solved it" : played.gave_up ? "You gave up" : "You didn’t solve it"},
-        with {result.mistakes} {result.mistakes === 1 ? "mistake" : "mistakes"}. Score:{" "}
-        {Math.round(answers.score)} of 100.
+        with {result.mistakes} {result.mistakes === 1 ? "mistake" : "mistakes"}.
       </p>
       <GroupBars game={data} solved={result.solved} allExamples />
       {played.guesses.length > 0 && (
@@ -175,7 +174,7 @@ function Finished({ data, played, answers, topic, busy, act, reload }: FinishedP
           </ul>
         </Disclosure>
       )}
-      <Disclosure label="Decoys and scores">
+      <Disclosure label="Groups">
         <Answers game={answers.game} />
       </Disclosure>
       <AlsoFits board={data.board} topic={topic} onAdded={reload} />

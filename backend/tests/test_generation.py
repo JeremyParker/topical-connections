@@ -30,7 +30,7 @@ class Renamed(SamplingV1):
 class Barren:
     name = "barren"
 
-    def generate(self, graph, history, count, *, rng=None, avoid=()):
+    def generate(self, graph, history, count, *, rng=None):
         return Result([], {}, "Barren never makes games.")
 
 

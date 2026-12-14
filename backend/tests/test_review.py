@@ -62,7 +62,7 @@ def winning(game):
     return [ids(g)[::-1] for g in game.game["groups"]]
 
 
-def test_groups_are_sent_but_the_score_only_once_played(filled, game):  # noqa: F811
+def test_groups_are_sent_but_the_answers_only_once_played(filled, game):  # noqa: F811
     shown = ok(filled.get(url(game)))
     groups = sorted(sorted(g["word_ids"]) for g in shown["groups"])
     assert groups == sorted(sorted(ids(g)) for g in game.game["groups"])

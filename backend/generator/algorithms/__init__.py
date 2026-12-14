@@ -5,7 +5,6 @@ change an algorithm's behaviour by adding a new version, not by editing it.
 """
 
 import random
-from collections.abc import Collection
 from typing import Protocol
 
 from ..generate import Result
@@ -24,10 +23,9 @@ class Algorithm(Protocol):
         count: int,
         *,
         rng: random.Random | None = None,
-        avoid: Collection[frozenset[int]] = (),
     ) -> Result:
         """Up to `count` games, best first, never with the exact set of words
-        of any in `avoid`. With none, `problem` says why."""
+        of a game `history` says was published. With none, `problem` says why."""
         ...
 
 
