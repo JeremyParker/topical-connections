@@ -200,6 +200,15 @@ Reuse rules:
 Queued games count as used in queue order, which is the order they're served,
 so nothing needs checking when a game is scheduled.
 
+A second algorithm, hinge-v1, is being tried (chosen per topic in
+topics.toml). It builds each game from the meanings featured longest ago, with
+no scoring. Every group is a topical category, and the groups are chained
+together through hinges: categories outside the game that 2 or 3 of its words
+fit. A word is only added if no other category would then fit 4 words, so
+every board it finishes has a single solution. It obeys the same reuse rules.
+Whichever algorithm makes a game, its meanings and its hinges' meanings are
+stamped as featured when it's made (links.last_auditioned_at).
+
 
 8. CONTENT AND REVIEW
 

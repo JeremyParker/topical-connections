@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -107,6 +108,12 @@ def test_candidates_record_when_each_meaning_was_auditioned(filled, music_db):
     candidate = music_db.get_one(Candidate, made["candidate_id"])
     used = {w["link_id"] for g in candidate.game["groups"] for w in g["words"]}
     links = music_db.scalars(select(Link)).all()
+    # And the meanings of hinges: categories outside the game that 2 or more of its words fit
+    board = games.word_ids(candidate.game)
+    answers = {g["category_id"] for g in candidate.game["groups"]}
+    fits = Counter(x.category_id for x in links if x.word_id in board)
+    hinges = {c for c, n in fits.items() if n >= 2 and c not in answers}
+    used |= {x.id for x in links if x.word_id in board and x.category_id in hinges}
     assert {x.id: x.last_auditioned_at for x in links if x.id in used} == dict.fromkeys(
         used, candidate.created_at
     )

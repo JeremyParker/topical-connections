@@ -1,5 +1,7 @@
 """What every generation algorithm produces, and the scoring they share."""
 
+from collections import Counter
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -103,6 +105,18 @@ def evaluate(graph: Graph, history: History, picked: dict[int, list[Link]]) -> G
         "freshness": round(15.0 * (1 - staleness), 1),
     }
     return Game(tuple(groups), scores, decoys, red_herrings)
+
+
+def featured(graph: Graph, groups: Mapping[int, Collection[int]]) -> list[Link]:
+    """The links a board features, given each group's category and words: each
+    word in its group, and the words of each hinge, a category outside the game
+    that 2 or more of them fit. A category that only 1 word fits isn't featured."""
+    links = [graph.link_of[w, c] for c, words in groups.items() for w in words]
+    board = [w for words in groups.values() for w in words]
+    fits = Counter(c for w in board for c in graph.categories_of[w] if c not in groups)
+    hinges = {c for c, n in fits.items() if n >= 2}
+    links += [graph.link_of[w, c] for w in board for c in graph.categories_of[w] & hinges]
+    return links
 
 
 def to_json(graph: Graph, game: Game) -> dict[str, Any]:

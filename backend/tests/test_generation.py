@@ -228,6 +228,12 @@ def test_config_is_checked_at_startup(settings, tmp_path, stubs):
         load_topics(settings.model_copy(update={"topics_file": path}))
 
 
+def test_hinge_v1_makes_games(configured):
+    _, clients, dbs = configured(music={"hinge-v1": 1})
+    generate(clients["music"], dbs["music"], 5)
+    assert recorded(dbs["music"]) == ["hinge-v1"] * 5
+
+
 def test_an_algorithm_that_makes_nothing_falls_back_to_the_default(configured):
     _, clients, dbs = configured(music={"barren": 1})
     made = next_game(clients["music"])

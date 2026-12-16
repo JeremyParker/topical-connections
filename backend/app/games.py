@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from generator import algorithms
 from generator import graph as g
-from generator.generate import to_json
+from generator.generate import featured, to_json
 from generator.history import History, Use
 from generator.suggest import suggest
 
@@ -60,7 +60,13 @@ def load_graph(db: DbSession) -> g.Graph:
     words = {row.id: row.text for row in words}
     categories = {row.id: g.Category(*row) for row in categories}
     links = db.execute(
-        select(Link.id, Link.word_id, Link.category_id, Link.difficulty_override)
+        select(
+            Link.id,
+            Link.word_id,
+            Link.category_id,
+            Link.difficulty_override,
+            Link.last_auditioned_at,
+        )
         .where(Link.deleted_at.is_(None))
         .order_by(Link.id)
     )
@@ -166,7 +172,8 @@ def next_candidate(db: Db, user: Contributor, topic: CurrentTopic, selector: Sel
     game = result.games[0]
     candidate = Candidate(game=to_json(graph, game), assigned_to=user.id, algorithm=name)
     db.add(candidate)
-    link_ids = [link.id for group in game.groups for link in group.links]
+    groups = {group.category.id: [x.word_id for x in group.links] for group in game.groups}
+    link_ids = [link.id for link in featured(graph, groups)]
     db.execute(update(Link).where(Link.id.in_(link_ids)).values(last_auditioned_at=func.now()))
     db.commit()
     return NextOut(candidate_id=candidate.id, problem=None)

@@ -1,18 +1,30 @@
-Get rid of the ability to reopen a rejected game.
+Types of music nerd
+classicl orchestral instruments
+rock instruments
+music theory and notation
+current rock biz - venues, radio stations & DJs, magazines & blogs, industry peeps
+classic rock biz - venues, radio stations & DJs, magazines & blogs, industry peeps
+current scene - bands, members
+classoc rock scene - bands, members
+recorded music  - songs, albums, labels
+listener's music tech - hi fi brands, formats
+producer's music tech - software, plugins, distribution channels
+
+
+-------
+
+Have a single table of gamees with another table of evaluations. A game can be approved multiple times with scores. Then we can
+figure out how the various algos are doing.
 
 Once we actually have some contributors
-- change the scheduled games so they're just a queue
 - one approval adds the game to the queue
 - one rejection removes the game from the queue
 - we can serve queued games to new contributors until they have 3 approvals
 - store usage data along with that queue so new game generation can avoid recently used connections
 public games need a number (count) not just the id from the db. Candidates can still use the id.
 
-reduce font size when the word is too long in the game.
 
 move functionality out of cli.py into service classes.
-
-Don't show quotes around the example usagaes. Users can add those if they want, and it's not always appropriate.
 
 register domain
 set up email service
@@ -45,6 +57,7 @@ There are some categories where all words are synonyms, and any one could be the
 We might want to link words in another way - "goes well together"
 
 Here's a potential algorithm:
+-------------------------
 - find a category with two or three words which have > 1 meaning (sort by number, then least recently auditioned category)
 - if there are 4:
   - that's the first category
@@ -55,3 +68,28 @@ else:
     - for each of the words (W) in C find sort words by number of meanings and include the 4 top ones.
     - with > 1 meaning in those categories and use those words
     -
+
+  -------------------------
+  (A 'hinge' is a category with mutliple ambiguous words, but the hinge category will not appear in the game. It's a "fake category".)
+  Starting with the least recently used link, walk the graph until finding a hinge (a category with > 1 ambiguity).
+  If the hinge is non-topical, we can use up to 4 of its words.
+  The categories the hinge's words touch (except for the hinge category itself) are in the game.
+  Generate a difficulty score based on the number of ambiguities we used, and the difficulties of the categories in the game so far. Make the weights adjustable.
+  If below a threshold, look for another hinge connected to any of the categories in the game so far, and repeat the above process until we have 4 categories.
+  If there are no connected hinges, but we need 2 more, start at the next least reacently used and repeat the process above, but obviously only add two categories connected to the new hinge.
+  If we only need one more category, reevaluate the difficulty so far, and throw in a category with an appropriate difficulty. We'll need to tweak the target difficulty too.
+
+We want new candidates to avoid the links recently used in other candidates
+
+Examples of ideal games look like:
+one fake category with three words which lead to other categories.
+One of those other categories has a word that leads to another fake category with two words.
+The other word in the 2nd fake category leads to the final category of four words.
+
+-------
+One thing we could do is have a super-category, like instrument parts with sub-categories like guitar parts, and trumpet parts. Then
+the true categories are guitar parts and trumpet parts. The user's initial impulse would be to combine instrument parts, but they'll
+realize there are more than four elements, and they'll have to get more specific. The two sub-categories must be disjoint.
+
+
+

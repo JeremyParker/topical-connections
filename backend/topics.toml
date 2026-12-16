@@ -10,7 +10,7 @@
 # at random by weight; give one algorithm to always use it:
 #
 #   [music.generator]
-#   algorithms = { "sampling-v1" = 80, "other-v1" = 20 }
+#   algorithms = { "sampling-v1" = 80, "hinge-v1" = 20 }
 #   # Optional: an A/B test that chooses instead, among the same algorithms.
 #   # The weights are used when the app has no experiment service, or the
 #   # service fails or names an algorithm not listed here.
@@ -27,3 +27,6 @@ topical_label = "is a musical category"
 email_from = "FourFour <login@example.com>" # TODO: set once we have a domain
 database_url_env = "DATABASE_URL_MUSIC"
 origins = ["http://localhost:5173"]
+
+[music.generator]
+algorithms = { "hinge-v1" = 1 }
