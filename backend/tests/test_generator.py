@@ -5,7 +5,7 @@ from itertools import combinations, permutations
 import pytest
 
 from generator.algorithms.sampling_v1 import generate
-from generator.generate import to_json
+from generator.generate import featured, to_json
 from generator.graph import Category, Graph, Link
 from generator.history import History, Use
 from generator.solver import solutions
@@ -251,6 +251,14 @@ def test_saved_games_hold_only_the_game():
     assert list(data) == ["groups"]
     assert set(data["groups"][0]) == {"category_id", "name", "difficulty", "is_topical", "words"}
     assert set(data["groups"][0]["words"][0]) == {"word_id", "link_id", "text"}
+
+
+def test_featured_links_are_the_groups_and_hinges():
+    graph = make_graph(a=A, b=B, c=C, d=D, pair="a1 b1", trio="a2 b2 c2", single="d1 z1")
+    groups = {c: ids(graph, words) for c, words in enumerate((A, B, C, D), 1)}
+    expected = {(w, c) for c, words in groups.items() for w in words}
+    expected |= {(w, 5) for w in ids(graph, "a1 b1")} | {(w, 6) for w in ids(graph, "a2 b2 c2")}
+    assert {(x.word_id, x.category_id) for x in featured(graph, groups)} == expected
 
 
 def test_group_difficulty_is_its_hardest_word():

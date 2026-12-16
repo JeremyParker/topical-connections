@@ -10,6 +10,7 @@ from typing import Protocol
 from ..generate import Result
 from ..graph import Graph
 from ..history import History
+from .hinge_v1 import HingeV1
 from .sampling_v1 import SamplingV1
 
 
@@ -38,7 +39,7 @@ def registry(*algorithms: Algorithm) -> dict[str, Algorithm]:
     return by_name
 
 
-ALGORITHMS = registry(SamplingV1())
+ALGORITHMS = registry(SamplingV1(), HingeV1())
 DEFAULT = SamplingV1.name
 
 

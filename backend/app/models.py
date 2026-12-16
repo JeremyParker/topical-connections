@@ -136,8 +136,9 @@ class Link(Created, Base):
     difficulty_override: Mapped[int | None]
     example_sentence: Mapped[str | None]
     deleted_at: Mapped[datetime | None]
-    # When a game for review last used this meaning, so that old candidates
-    # needn't be kept to know it
+    # When a game for review last featured this meaning, as an answer or in a
+    # hinge (a category outside the game that 2 or more of its words fit), so
+    # that old candidates needn't be kept to know it
     last_auditioned_at: Mapped[datetime | None]
 
 
